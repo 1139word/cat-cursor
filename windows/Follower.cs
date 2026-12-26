@@ -34,7 +34,7 @@ sealed class Follower
     public (double l, double r, double b, double t)? room;      // the edges of the screen, so the vacuum turns round there
     public P2 speed;                    // of the cat over the screen, points per second
     public bool allowZoomies, zooming;  // now and then it runs for the fun of it
-    double zoomAt = 9, zoomUntil, dashIn, angle, way; bool laps; P2 dash;
+    double zoomAt = 9, zoomFrom, zoomUntil, angle, way, wide; bool laps = true; P2 dash;
     public Follower() { anim.driven = true; }
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
 
@@ -70,22 +70,22 @@ sealed class Follower
         Act? shake = null;
         if (reversals.Count >= 5 && cooldown <= 0 && !m.left) { shake = reversals.Average(r => r.speed) > 1100 ? Act.fall : Act.purr; reversals.Clear(); cooldown = 3; }
 
-        // Zoomies: after a quiet while the cat suddenly has to run, across the pointer or in rings around it.
+        // Zoomies: after a quiet while the cat suddenly has to run, in rings around the pointer or in a figure of eight across it.
         // Using the mouse or the keyboard ends them at once. The idea is from Edbert Chan's version for the Mac.
         if (calm == 0) { zooming = false; zoomAt = random(8, 10); }
         if (act == Act.play || carried) zoomAt = Math.Max(zoomAt, calm + 3);
         if (zooming && (calm > zoomUntil || !allowZoomies || carried)) zooming = false;
         else if (!zooming && allowZoomies && calm > zoomAt && (act == Act.sit || act == Act.idle) && !vacuum.Seen && !m.busy && !(allowSleep && idle > (toy == Plaything.none ? 36 : 76)))
         {
-            zooming = true; laps = random(0, 1) < 0.5; zoomUntil = calm + random(2.2, 3); zoomAt = zoomUntil + random(14, 22); playFrom = Math.Max(playFrom, zoomUntil + 1.5);
-            angle = Math.Atan2((m.p.y - pos.y) / 0.62, m.p.x - pos.x) + Math.PI; way = random(0, 1) < 0.5 ? -1 : 1; dashIn = 0;
+            zooming = true; laps = !laps || random(0, 1) < 0.6; zoomFrom = calm; zoomUntil = calm + random(2.6, 3.4); zoomAt = zoomUntil + random(14, 22); playFrom = Math.Max(playFrom, zoomUntil + 1.5);
+            angle = laps ? Math.Atan2((pos.y - m.p.y) / 0.62, pos.x - m.p.x) : 0; way = random(0, 1) < 0.5 ? -1 : 1; wide = random(0.9, 1.15);
         }
         if (zooming)
         {
-            double r = 0;
-            if (laps) { angle += way * 6.2 * dt; r = (150 + 45 * Math.Sin(angle * 1.7)) * k; }
-            else if ((dashIn -= dt) <= 0) { dashIn = random(0.34, 0.5); angle += Math.PI + random(-0.9, 0.9); r = random(130, 210) * k; }
-            if (r > 0) dash = new P2(m.p.x + Math.Cos(angle) * r, m.p.y + Math.Sin(angle) * r * 0.62);
+            // The path starts and ends at the pointer and has no corners, so the cat never seems to jump.
+            double r = smooth((float)((calm - zoomFrom) / 0.6)) * smooth((float)((zoomUntil - calm) / 0.5)) * wide * k;
+            if (laps) { angle += way * 5.6 * dt; r *= 150 + 30 * Math.Sin(angle * 0.7); dash = new P2(m.p.x + Math.Cos(angle) * r, m.p.y + Math.Sin(angle) * r * 0.62); }
+            else { angle += 4.1 * dt; dash = new P2(m.p.x + way * Math.Sin(angle) * r * 185, m.p.y + Math.Sin(angle * 2) * r * 72); }
             if (room is var (rl, rr, rb, rt)) dash = new P2(Math.Max(Math.Min(rl + 40 * k, m.p.x), Math.Min(Math.Max(rr - 40 * k, m.p.x), dash.x)), Math.Max(Math.Min(rb + 20 * k, m.p.y), Math.Min(Math.Max(rt - 110 * k, m.p.y), dash.y)));
         }
         anim.joy |= zooming; var aim = zooming ? dash : m.p;

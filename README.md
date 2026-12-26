@@ -15,7 +15,7 @@ A mod of [Cat Cursor by brocketdesign](https://github.com/brocketdesign/cat-curs
 | **Trails** | Sparkles, a ribbon or paw prints behind a running cat |
 | **Costumes** | Cape, wizard hat, crown and sunglasses |
 | **Robot vacuum** | Leave the mouse alone and the cat hops on for a ride. Move it and the cat jumps down |
-| **Zoomies** | After a quiet while the cat suddenly runs across the pointer or in rings around it. The idea comes from [Edbert Chan's Mac version](https://github.com/brocketdesign/cat-cursor/pull/2) |
+| **Zoomies** | After a quiet while the cat suddenly runs in rings or a figure of eight around the pointer. The idea comes from [Edbert Chan's Mac version](https://github.com/brocketdesign/cat-cursor/pull/2) |
 | **Volume key fix** | With **Step aside while I type** on, the cat no longer disappears when you change the volume |
 
 The halo, flames, trails and costumes are in the **Extras** tab (the bow), each with its own colour. The robot vacuum and zoomies are in the **Cursor** tab (the paw).
