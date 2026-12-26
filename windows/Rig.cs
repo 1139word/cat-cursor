@@ -75,9 +75,9 @@ sealed class Rig
         o.bones.Add(new[] { Flat(root), Flat(knee), Flat(paw), Flat(foot) });
     }
 
-    public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1) => new Rig(pose, heading).Run(s, eyes, spinner, time, shadow);
+    public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float gust = 0) => new Rig(pose, heading).Run(s, eyes, spinner, time, shadow, gust);
 
-    RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow)
+    RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow, float gust)
     {
         // Torso
         var axis = (pose.chest - pose.hip).Unit;
@@ -158,7 +158,7 @@ sealed class Rig
         o.tailBehind = Proj(World(stub ? pose.hip + new V3(-hr, 0, 4) : tp)).z < Proj(World(stub ? pose.hip : pose.head)).z && (stub ? abs(tipAt.x - Flat(pose.hip).x) < hr * 0.5f : abs(tipAt.x - headAt.x) < 25 * hs && abs(tipAt.y - headAt.y) < 50 * hs);
         if (s.halo)
         {   // Just above the ears. A bunny wears it around them.
-            float up = s.animal == Animal.bunny ? 33 : s.animal == Animal.bear || s.animal == Animal.dog ? 27 : 13 + 24 * e; up += 3 + sin(time * 2.2f) * 1.3f; o.halo = new V2[40];
+            float up = s.animal == Animal.bunny ? 33 : s.animal == Animal.bear || s.animal == Animal.dog ? 27 : 13 + 24 * e; if (s.accessory == Accessory.wizard) up = max(up, 49); else if (s.accessory == Accessory.crown) up = max(up, 36); up += 3 + sin(time * 2.2f) * 1.3f; o.halo = new V2[40];
             for (int i = 0; i < 40; i++) { float a = i / 40f * 2 * PI; o.halo[i] = Flat(H(-4 + 15 * sin(a), 15 * cos(a), up)); }
         }
 
@@ -183,6 +183,47 @@ sealed class Rig
             Add(H(0, 0, 17), 11.5f, H(-5, 4, 33), 5.5f, Part.acc, 0);
             Add(H(-5, 4, 33), 5.5f, H(-12, 14 + tilt, 34), 2.6f, Part.acc, 1);
             Add(H(-13, 18 + tilt, 30), 4.8f, H(-13, 18 + tilt, 30.1f), 4.8f, Part.white, 0);
+        }
+
+        else if (s.accessory == Accessory.cape)
+        {   // Three soft strands from the shoulders, close enough to read as one cloth.
+            V3 rear = (pose.hip - pose.chest).Unit, n = V3.Mix(pose.chest, pose.head, 0.3f);
+            foreach (float y in new[] { 0f, -1f, 1f })
+            {
+                float flap = sin(time * (4 + 13 * gust) + y * 1.3f) * (0.6f + 4.4f * gust);
+                V3 a = n + new V3(-3, y * 7, 3), b = V3.Mix(pose.chest, pose.hip, 0.55f) + dorsal * (hr + 1.5f + 5 * gust) + new V3(0, y * 9, flap * 0.4f);
+                V3 c = pose.hip + dorsal * (hr + 0.5f + 9 * gust) + rear * (6 + 10 * gust) + new V3(0, y * 12, flap), d = c + V3.Mix(new V3(-5, y * 2, -14), new V3(-19, y * 3, 3 - flap * 1.7f), gust);
+                if (!rolling) { c.z = max(c.z, 7); d.z = max(d.z, 5); }
+                Add(a, 5, b, 5.5f, Part.acc, 3); Add(b, 5.5f, c, 6, Part.acc, 3); Add(c, 6, d, 5, Part.acc, 3);
+            }
+            V3 f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit, o0 = V3.Mix(pose.chest, pose.head, 0.4f);
+            float r = 12.4f * max(s.chub, hs); var prev = o0 + fw * (r * 0.9f);
+            for (int i = 1; i <= 10; i++) { float g = i / 10f * 2 * PI; var q = o0 + (fw * (cos(g) * 0.9f) + new V3(0, 1, 0) * sin(g)) * r; Add(prev, 2.8f, q, 2.8f, Part.acc, 0); prev = q; }
+        }
+        else if (s.accessory == Accessory.wizard)
+        {   // A wide brim, and a tall point that has given up halfway
+            float nod = sin(time * 1.8f) * 1.2f; var prev = H(-1, 17, 14.5f);
+            for (int i = 1; i <= 12; i++) { float a = i / 12f * 2 * PI; var q = H(-1 + 15 * -sin(a), 17 * cos(a), 14.5f + 1.5f * abs(cos(a))); Add(prev, 3, q, 3, Part.acc, 0); prev = q; }
+            Add(H(-1, 0, 15), 13, H(-3, 0, 27), 8.5f, Part.acc, 0); Add(H(-3, 0, 27), 8.5f, H(-6, 1, 38), 4.8f, Part.acc, 1); Add(H(-6, 1, 38), 4.8f, H(-14, 5 + nod, 43), 1.8f, Part.acc, 1);
+            foreach (var (l, u, r) in new[] { (-5f, 21f, 1.9f), (4.5f, 25f, 1.5f), (-1f, 31f, 1.3f) }) { float q = (13 - (u - 15) * 0.42f), x = (float)Math.Sqrt(max(0, q * q - l * l)) - 1.5f; Add(H(x, l, u), r, H(x, l, u + 0.1f), r, Part.white, 0); }
+        }
+        else if (s.accessory == Accessory.crown)
+        {
+            var prev = H(11, 0, 17.5f);
+            for (int i = 1; i <= 12; i++)
+            {
+                float a = i / 12f * 2 * PI; var q = H(12 * cos(a), 12.5f * sin(a), 17.5f); Add(prev, 3.6f, q, 3.6f, Part.acc, 0); prev = q;
+                if (i % 2 == 0) { var tip = H(14 * cos(a), 14.5f * sin(a), 31); Add(H(12 * cos(a), 12.5f * sin(a), 19), 4.3f, tip, 1.3f, Part.acc, 0); Add(tip, 2.5f, tip + U * 0.1f, 2.5f, Part.white, 0); }
+            }
+        }
+        else if (s.accessory == Accessory.glasses)
+        {
+            foreach (float y in new[] { 1f, -1f })
+            {
+                V3 lens = H(13.2f, y * 8.2f, 0.6f); Add(lens, 7.2f, H(13.2f, y * 9, 0.6f), 7.2f, Part.acc, 0);
+                Add(H(17, y * 14, 2), 1.5f, H(2, y * 19.5f, 3), 1.4f, Part.acc, 0); Add(H(19.6f, y * 8.2f + 2.4f, 3.6f), 1.1f, H(19.8f, y * 8.2f + 1.2f, 4.4f), 0.9f, Part.white, 0);
+            }
+            Add(H(19, 3, 1.6f), 1.5f, H(19, -3, 1.6f), 1.5f, Part.acc, 0);
         }
 
         // Face frame, colours and switches for the shader

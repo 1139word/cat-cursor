@@ -80,6 +80,7 @@ sealed class Animator
     public Plaything toys = Plaything.yarn, toy = Plaything.yarn;     // what it may play with, and the toy in use
     public bool driven;                 // the follower drives the vacuum. In the settings it turns on the spot instead
     public float deck, whirl;           // how high the cat stands, and that turning
+    public float gust;                  // lifts a cape: 0 hangs, 1 flies straight back
     public bool joy; public P2 wind;    // enjoying the ride; and how fast the cat moves over the screen, which bends flames
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
 
@@ -99,7 +100,7 @@ sealed class Animator
         if (a == Act.roll) rollAngle = 0;
         if (a == Act.play) toy = toys.Pick();
     }
-    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; pose = target(); motion = default; stood = 0; }
+    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; pose = target(); motion = default; stood = 0; gust = act == Act.run ? 1 : act == Act.walk ? 0.45f : 0; }
 
     public void step(float dt)
     {
@@ -123,6 +124,7 @@ sealed class Animator
         }
         // Whole-body rotations wrap, so unwind them before blending back.
         if (act != Act.roll && abs(pose.rollY) > PI) { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0; }
+        gust += ((act == Act.run ? 1 : act == Act.walk || act == Act.drag ? 0.45f : act == Act.fall ? 0.7f : 0) - gust) * (1 - (float)Math.Exp(-7 * dt));
         if (!driven)
         {
             deck = toy == Plaything.vacuum ? Vacuum.Deck * toyShow : 0;

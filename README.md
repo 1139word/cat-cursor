@@ -1,3 +1,51 @@
+# Cat Cursor (unofficial mod)
+
+A mod of [Cat Cursor by brocketdesign](https://github.com/brocketdesign/cat-cursor) that adds more things to wear and a new way to play. **Windows only**, based on version 1.4.
+
+![A cat rides a robot vacuum, jumps down and runs after the pointer](docs/mod-demo.gif)
+
+![Halo, burning tail, cape, wizard hat, crown and sunglasses](docs/mod-extras.png)
+
+## What this mod adds
+
+| | |
+|---|---|
+| **Glowing halo** | Floats above the ears and follows the head |
+| **Burning tail** | Flames that fit the length and thickness of every animal's tail |
+| **Trails** | Sparkles, a ribbon or paw prints behind a running cat |
+| **Costumes** | Cape, wizard hat, crown and sunglasses |
+| **Robot vacuum** | Leave the mouse alone and the cat hops on for a ride. Move it and the cat jumps down |
+| **Volume key fix** | With **Step aside while I type** on, the cat no longer disappears when you change the volume |
+
+The halo, flames, trails and costumes are in the **Extras** tab (the bow), each with its own colour. The robot vacuum is in the **Cursor** tab (the paw).
+
+## Get this mod
+
+There is no download, so you build it yourself. You need Windows 10 or 11, [Git](https://git-scm.com/downloads) and the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+
+```powershell
+git clone -b fitur-saya https://github.com/1139word/cat-cursor.git
+cd cat-cursor\windows
+dotnet build -c Release -o out
+& "out\Cat Cursor.exe"
+```
+
+The download links further down are for the original app, without these changes.
+
+## Bahasa Indonesia
+
+Ini mod tidak resmi dari [Cat Cursor buatan brocketdesign](https://github.com/brocketdesign/cat-cursor), khusus Windows. Mod ini menambahkan halo bersinar, ekor api yang mengikuti bentuk ekor tiap hewan, trail, kostum (jubah, topi penyihir, mahkota, kacamata), dan robot vacuum yang bisa dinaiki. Mod ini juga memperbaiki hewan yang menghilang saat volume diubah.
+
+Halo, api, trail, dan kostum ada di tab **Extras** (ikon pita). Robot vacuum ada di tab **Cursor** (ikon kaki). Cara memasangnya sama dengan perintah di atas.
+
+## Credits
+
+The app, its characters and its drawings are by [brocketdesign](https://github.com/brocketdesign/cat-cursor). This mod is not made or supported by them, so please don't report problems with these additions to the original project.
+
+---
+
+*Everything below is the original README.*
+
 # Cat Cursor
 
 Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny.

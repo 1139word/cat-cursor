@@ -7,7 +7,7 @@ using System.Reflection;
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
 enum Animal { cat, fox, bunny, bear, dog, picture }
 enum Pattern { solid, tabby, tuxedo, patches, points, spots }
-enum Accessory { none, collar, bow, santa }
+enum Accessory { none, collar, bow, santa, cape, wizard, crown, glasses }
 
 /// Everything that makes one character look different from another. Colours are "RRGGBB".
 sealed class Style
@@ -34,6 +34,9 @@ sealed class Style
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels => Enum.GetNames(typeof(Pattern)).Select(n => Lang.L("pattern." + n)).ToArray();
     public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
+    /// The colour a costume starts with. A colour somebody picked is kept when they try on something else.
+    static string Usual(Accessory a) => a == Accessory.wizard ? "5B3FA8" : a == Accessory.crown ? "F3C232" : a == Accessory.glasses ? "2D7BE5" : "D8392F";
+    public void Wear(Accessory a) { if (string.Equals(accessoryColor, Usual(accessory), StringComparison.OrdinalIgnoreCase)) accessoryColor = Usual(a); accessory = a; }
     public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!" }[(int)a];
 
     public static readonly Style[] Builtins = {
@@ -97,7 +100,7 @@ sealed class Style
         s.fur2 = Hsb(h + In(-0.08, 0.08), In(0.2, 0.7), dark ? In(0.6, 1) : In(0.3, 0.6));
         s.eye = Hsb(h + 0.5, 0.65, 0.95); s.pupil = "101010"; s.pupilSize = (float)In(0.6, 0.85);
         s.inner = Hsb(0.98, 0.3, 0.92); s.nose = R.Next(2) == 0; s.accent = s.eye;
-        s.accessory = (Accessory)R.Next(4); s.accessoryColor = Hsb(h + 0.35, 0.75, 0.85);
+        s.accessory = (Accessory)R.Next(Enum.GetValues(typeof(Accessory)).Length); s.accessoryColor = Hsb(h + 0.35, 0.75, 0.85);
         s.chub = (float)In(0.88, 1.22); s.head = (float)In(0.9, 1.15); s.ears = (float)In(0.8, 1.25); s.tail = (float)In(0.7, 1.2);
         s.fluff = s.animal == Animal.fox ? 2.4f : (float)In(0.9, 1.9);
         return s;

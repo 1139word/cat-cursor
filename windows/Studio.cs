@@ -212,7 +212,12 @@ sealed class Studio : Window
             try { var s = BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Pbgra32, null, d.Scan0, d.Stride * d.Height, d.Stride); s.Freeze(); return s; } finally { b.UnlockBits(d); }
         }
     }
-    public static System.Drawing.Bitmap ThumbPicture(Style s, int px) => Still.Image(s, heading: -2.2f, scale: px / (s.animal == Animal.picture ? 136f : 142f) + 0.0001f, crop: s.animal == Animal.picture ? new System.Drawing.RectangleF(52, 40, 136, 136) : new System.Drawing.RectangleF(52, 38, 142, 142));
+    public static System.Drawing.Bitmap ThumbPicture(Style s, int px)
+    {
+        // Flames, a halo and tall hats need more room above the head.
+        float side = s.animal == Animal.picture ? 136 : s.fireTail ? 178 : s.halo || s.accessory == Accessory.wizard ? 160 : 142;
+        return Still.Image(s, heading: -2.2f, scale: px / side + 0.0001f, crop: s.animal == Animal.picture ? new System.Drawing.RectangleF(52, 40, side, side) : new System.Drawing.RectangleF(123 - side / 2, 38, side, side));
+    }
     static BitmapSource Thumb(Style s)
     {
         if (thumbs.TryGetValue(s.Key, out var hit)) return hit;
@@ -353,7 +358,7 @@ sealed class Studio : Window
         }
         else if (open == 3)
         {
-            Pick(L("edit.wearing"), Skin.AccessoryLabels, x => (int)x.accessory, (x, i) => x.accessory = (Accessory)i);
+            Pick(L("edit.wearing"), Skin.AccessoryLabels, x => (int)x.accessory, (x, i) => x.Wear((Accessory)i));
             if (s.accessory != Accessory.none) Tint(L("edit.itsColour"), x => x.accessoryColor, (x, v) => x.accessoryColor = v);
             Check(L("edit.halo"), () => model.Current.halo, v => model.Edit(x => x.halo = v)); if (s.halo) Tint(L("edit.itsColour"), x => x.haloColor, (x, v) => x.haloColor = v);
             Check(L("edit.fireTail"), () => model.Current.fireTail, v => model.Edit(x => x.fireTail = v)); if (s.fireTail) Tint(L("edit.itsColour"), x => x.fireColor, (x, v) => x.fireColor = v);
