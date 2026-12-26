@@ -30,6 +30,10 @@ sealed class Follower
     P2? last, trail, downAt;            // trail: dragged behind the pointer like a leash, so the cat faces where it is going
     double velocity, scrollIdle = 9, dirX, runX, runStart, clock, cooldown, nextStretch = 14;
     float wanted = -2.3f; bool dragging;
+    public readonly Vacuum vacuum = new Vacuum();
+    public (double l, double r, double b, double t)? room;      // the edges of the screen, so the vacuum turns round there
+    public P2 speed;                    // of the cat over the screen, points per second
+    public Follower() { anim.driven = true; }
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
 
     public void step(double dt, MouseSample m)
@@ -41,7 +45,13 @@ sealed class Follower
         if (idle < wasIdle) nextStretch = random(12, 17);
         if (idle == 0 || m.typed) { if (calm > 0) { playFrom = random(11, 14); playFor = random(14, 20); } calm = 0; } else calm += dt;
         shrink += ((m.small ? 0.62 : 1) - shrink) * (1 - Math.Exp(-12 * dt));
-        double k = size * shrink; var act = anim.act;
+        double k = size * shrink; var act = anim.act; var stood = pos;
+
+        // Riding the vacuum ends when something happens, when it was long enough, or at bedtime.
+        if (vacuum.Riding && (calm == 0 || toy != Plaything.vacuum && toy != Plaything.any)) vacuum.Release();
+        else if (vacuum.Riding && (calm > playFrom + playFor + 2 || idle > 80 && allowSleep)) { vacuum.Release(); playFrom = calm + random(8, 14); playFor = random(14, 20); }
+        bool carried = vacuum.Step(dt, k, ref pos, ref anim.heading, room);
+        anim.deck = vacuum.height; anim.joy = vacuum.joy;
 
         // Shake: several quick left-right reversals. Speed tells petting from shaking.
         if (dx != 0)
@@ -70,7 +80,8 @@ sealed class Follower
         // Settle facing the viewer, so the body never hides what the pointer is on for long.
         else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
         bool locked = (act == Act.fall || act == Act.purr) && !anim.finished;
-        if (!locked)
+        if (carried) { wanted = anim.heading; anim.turnRate = 0; }
+        else if (!locked)
         {
             float turn = wrapAngle(wanted - anim.heading);
             // Turn around through the front, so the face stays in view.
@@ -83,11 +94,13 @@ sealed class Follower
         var g = Rig.ProjectGround(cos(anim.heading) * 33, sin(anim.heading) * 33);
         double ex = m.p.x - g.x * k - pos.x, ey = m.p.y - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
         gap = dist;
+        if (carried) { err = 0; speed = vacuum.pace * k; }
         // Busy spinning or purring: stay put, but glide along if the pointer leaves.
-        double pullIn = locked ? Math.Max(0, 1 - 90 / Math.Max(err, 1)) : 1;
+        double pullIn = carried ? 0 : locked ? Math.Max(0, 1 - 90 / Math.Max(err, 1)) : 1;
         if (pullIn > 0)
         {
             double f = (1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt)) * pullIn;
+            if (vacuum.Leaping && err < 260 * k) f *= 0.15 + 0.6 * vacuum.Landed;       // near: a jump down that you can see. Far: just run
             pos.x += ex * f; pos.y += ey * f; speed = err * f / dt;
         }
         double unit = speed / k;        // rig units per second
@@ -117,6 +130,11 @@ sealed class Follower
         }
         else if (act.Duration() != null && !anim.finished && !(moving && (act == Act.stretch || act == Act.wake) && dist > 70 * k)) { }
         else if (scrollIdle < 0.32 && (Math.Abs(m.scroll) > 0 || act == Act.roll)) { if (act != Act.roll) cue = Act.roll; anim.play(Act.roll); }
+        else if (carried)
+        {
+            anim.toys = Plaything.vacuum;
+            anim.play(vacuum.phase != Vacuum.Phase.come ? Act.play : vacuum.pace > 0 ? Act.walk : Act.idle);
+        }
         else if (moving)
         {
             if (act == Act.sleep && anim.t > 3 && dist < 90 * k) anim.play(Act.wake);
@@ -127,15 +145,21 @@ sealed class Follower
         else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep) anim.play(Act.sleep);
         else if (toy != Plaything.none && calm > playFrom)
         {
-            anim.toys = toy;
-            if (calm < playFrom + playFor) anim.play(Act.play); else { playFrom = calm + random(8, 14); playFor = random(14, 20); anim.play(Act.sit); }
+            if (calm < playFrom + playFor)
+            {
+                if (act != Act.play) { anim.toys = toy.Pick(); if (anim.toys == Plaything.vacuum) vacuum.Start(pos, anim.heading, k, room); }
+                if (!vacuum.Riding) anim.play(Act.play);
+            }
+            else { playFrom = calm + random(8, 14); playFor = random(14, 20); anim.play(Act.sit); }
         }
         else if (idle > 6) { if (idle > nextStretch) { nextStretch = idle + random(14, 24); anim.play(Act.stretch, true); } else anim.play(Act.sit); }
         else anim.play(Act.idle);
 
         anim.gait = anim.act == Act.run ? (float)Math.Min(3.4, Math.Max(2, unit / 120)) : (float)Math.Min(2.6, Math.Max(1.1, unit / 55));
         if (m.scroll != 0) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
+        double soft = 1 - Math.Exp(-14 * dt); this.speed = new P2((pos.x - stood.x) / dt, (pos.y - stood.y) / dt);
+        anim.wind.x += (this.speed.x / k - anim.wind.x) * soft; anim.wind.y += (this.speed.y / k - anim.wind.y) * soft;
         anim.step((float)dt);
     }
-    public void jump(P2 p) { pos = p; last = p; trail = null; }
+    public void jump(P2 p) { pos = p; last = p; trail = null; vacuum.phase = Vacuum.Phase.away; vacuum.height = 0; }
 }

@@ -11,13 +11,29 @@ static class Still
     public static readonly RectangleF Whole = new RectangleF(0, 0, 240, 220);
 
     /// Draws the character as it is right now. (ox, oy) is the canvas point at the bottom left corner of the picture.
-    public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
+    public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false, Action<Graphics> under = null)
     {
         bool pic = s.animal == Animal.picture;
         var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time);
-        if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
-        if (!pic && !bones && !Effects.Active(a)) return;
+        if (under != null || Effects.HasBehind(a, s)) Layered(to, f, a, s, scale, ox, oy, under);
+        else if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
+        if (!pic && !bones && !s.halo && !s.fireTail && !Effects.Active(a)) return;
         using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
+    }
+
+    [ThreadStatic] static Surface spare;
+    /// The same, with things behind the character: they are painted first, and the finished character is laid on top.
+    static void Layered(Surface to, RigFrame f, Animator a, Style s, float scale, float ox, float oy, Action<Graphics> under)
+    {
+        to.Clear();
+        using (var g = Graphics.FromImage(to.bmp))
+        {
+            Effects.Setup(g, to.h, scale, ox, oy); if (under != null) { var st = g.Save(); under(g); g.Restore(st); } Effects.Behind(g, a, f, s);
+            if (s.animal == Animal.picture) return;
+            if (spare == null || spare.w != to.w || spare.h != to.h) { spare?.Dispose(); spare = new Surface(to.w, to.h); }
+            Renderer.Shared.Draw(f, spare, scale, ox, oy);
+            g.ResetTransform(); g.InterpolationMode = InterpolationMode.NearestNeighbor; g.DrawImage(spare.bmp, new Rectangle(0, 0, to.w, to.h), 0, 0, to.w, to.h, GraphicsUnit.Pixel);
+        }
     }
 
     public static Bitmap Image(Style s, Act act = Act.idle, float t = 0, float heading = -2.3f, float scale = 2, RectangleF? crop = null, float shadow = 1, bool bones = false, Func<Pose, Pose> tweak = null)
@@ -35,7 +51,7 @@ static class Still
             else
             {
                 var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow);
-                Renderer.Shared.Draw(f, to, scale, r.X, r.Y);
+                if (Effects.HasBehind(a, s)) Layered(to, f, a, s, scale, r.X, r.Y, null); else Renderer.Shared.Draw(f, to, scale, r.X, r.Y);
                 using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, h, scale, r.X, r.Y); Effects.Draw(g, a, f, s, bones); }
             }
             return new Bitmap(to.bmp);      // a copy that owns its memory

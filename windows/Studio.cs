@@ -54,7 +54,7 @@ sealed class Studio : Window
   </Style>
 </ResourceDictionary>");
 
-    readonly Model model; readonly Animator anim = new Animator(); Act act = Act.idle; bool bones, filling; int tab;
+    readonly Model model; readonly Animator anim = new Animator(); readonly Wake wake = new Wake(); Act act = Act.idle; bool bones, filling; int tab;
     readonly Image stage = new Image { Stretch = Stretch.Fill }, badge = new Image { Width = 36, Height = 36, VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel side = new StackPanel { Margin = new Thickness(14) }, gallery = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 20, 14) };
     readonly ScrollViewer shelf = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }, panel = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -196,7 +196,10 @@ sealed class Studio : Window
         if (act.Duration() != null && anim.finished) Play(Act.idle);
         double z = 436 / 240.0 * VisualTreeHelper.GetDpi(this).DpiScaleX; int w = (int)(240 * z), h = (int)(220 * z);
         if (canvas == null || canvas.w != w) { canvas?.Dispose(); canvas = new Surface(w, h); frame = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null); stage.Source = frame; }
-        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones);
+        // The preview runs on the spot, so the floor moves instead.
+        double pace = act == Act.run ? 330 : act == Act.walk ? 90 : 0; var go = new P2(Math.Cos(anim.heading) * pace, Math.Sin(anim.heading) * 0.42 * pace); double soft = 1 - Math.Exp(-9 * dt);
+        anim.wind.x += (go.x - anim.wind.x) * soft; anim.wind.y += (go.y - anim.wind.y) * soft; wake.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, go, new P2(-go.x, -go.y));
+        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones, wake.Empty ? (Action<System.Drawing.Graphics>)null : wake.Draw);
         Native.GdiFlush(); frame.WritePixels(new Int32Rect(0, 0, w, h), canvas.bits, w * h * 4, w * 4);
     }
 
@@ -251,7 +254,7 @@ sealed class Studio : Window
         var s = model.Current;
         bool pic = s.animal == Animal.picture; int open = pic && tab > 0 && tab < 4 ? 0 : tab; card.Background = Toy.B(Toy.Card(model));
         for (int i = 0; i < tabs.Length; i++) { var b = (Border)tabs[i].Content; b.Background = Toy.B(i == open ? Toy.Accent(model) : Toy.Card(model)); b.Child.InvalidateVisual(); tabs[i].Visibility = pic && i > 0 && i < 4 ? Visibility.Collapsed : Visibility.Visible; AutomationProperties.SetName(tabs[i], L(Names[i, 0])); AutomationProperties.SetItemStatus(tabs[i], i == open ? L("state.on") : ""); }
-        string need = open == 5 ? "cursor " + model.set.look : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none}";
+        string need = open == 5 ? "cursor " + model.set.look : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none} {s.halo} {s.fireTail} {s.trail == Trail.none}";
         if (need != form)
         {
             string was = Keyboard.FocusedElement is FrameworkElement k && side.IsAncestorOf(k) ? AutomationProperties.GetName(k) : ""; form = need; side.Children.Clear(); updates.Clear();
@@ -352,6 +355,9 @@ sealed class Studio : Window
         {
             Pick(L("edit.wearing"), Skin.AccessoryLabels, x => (int)x.accessory, (x, i) => x.accessory = (Accessory)i);
             if (s.accessory != Accessory.none) Tint(L("edit.itsColour"), x => x.accessoryColor, (x, v) => x.accessoryColor = v);
+            Check(L("edit.halo"), () => model.Current.halo, v => model.Edit(x => x.halo = v)); if (s.halo) Tint(L("edit.itsColour"), x => x.haloColor, (x, v) => x.haloColor = v);
+            Check(L("edit.fireTail"), () => model.Current.fireTail, v => model.Edit(x => x.fireTail = v)); if (s.fireTail) Tint(L("edit.itsColour"), x => x.fireColor, (x, v) => x.fireColor = v);
+            TrailTiles(); if (s.trail != Trail.none) Tint(L("edit.itsColour"), x => x.trailColor, (x, v) => x.trailColor = v);
         }
         else
         {
@@ -383,6 +389,19 @@ sealed class Studio : Window
         Head(L("cursor.reactsTitle"));
         Note(string.Join("\n", new[] { "click", "drag", "scroll", "volume", "gentle", "hard", "opening", "alone" }.Select(k => L("reacts." + k))));
         Note(L("cursor.shortcut", "keys", "Ctrl + Alt + Shift + C"));
+    }
+
+    void TrailTiles()
+    {
+        var grid = new UniformGrid { Columns = 4 };
+        foreach (Trail k in Enum.GetValues(typeof(Trail)))
+        {
+            string name = L("trail." + k), painted = null; var l = new TextBlock { Text = name, FontSize = 10.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap }; var im = new Image { Width = 46, Height = 46 }; var p = new StackPanel(); p.Children.Add(im); p.Children.Add(l);
+            var f = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(3, 4, 3, 5), Child = p }; var b = Bare(f, () => { model.Edit(x => x.trail = k); if (k != Trail.none) Play(Act.run); });     // show it at once
+            b.Tag = "tile"; b.Margin = new Thickness(0, 0, 6, 6); AutomationProperties.SetName(b, L("edit.trail") + ": " + name); grid.Children.Add(b);
+            updates.Add(s => { bool on = s.trail == k; f.Background = Toy.B(on ? Toy.Accent(model) : Toy.Tile(model)); l.Foreground = on ? Ink : Dark; l.FontWeight = on ? FontWeights.Bold : FontWeights.Normal; AutomationProperties.SetItemStatus(b, on ? L("state.on") : ""); if (painted != s.trailColor) { painted = s.trailColor; im.Source = Source(Wake.Picture(k, painted, 92)); } });
+        }
+        Row(L("edit.trail"), grid); grid.Margin = new Thickness(0, 0, -6, 6);
     }
 
     void ToyTiles()

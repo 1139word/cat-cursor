@@ -27,6 +27,8 @@ sealed class RigFrame
     public Uniforms u;
     public V2 head, earTop, paw;
     public List<V2[]> bones = new List<V2[]>();
+    public float[] tailR;       // how thick the tail is at each of those points
+    public V2[] halo, tail; public bool tailBehind;     // the ring above the head; the tail from its base to its tip, and whether its flames go behind the cat
 }
 
 /// Canvas: 240 x 220 units, ground point of the cat at (120, 58), y up.
@@ -126,7 +128,7 @@ sealed class Rig
 
         // Tail
         var tp = pose.hip + pose.tailBase; float el = pose.tailUp, sd = pose.tailSide;
-        var tail = new List<V2> { Flat(pose.hip), Flat(tp) };
+        var tail = new List<V2> { Flat(pose.hip), Flat(tp) }; var thick = new List<float> { 0, 0 };
         if (s.animal == Animal.bunny || s.animal == Animal.bear)
         {
             var n = pose.hip + new V3(-hr * 0.95f, 0, 4);
@@ -142,11 +144,22 @@ sealed class Rig
                 if (!rolling) q.z = max(q.z, 4.5f);
                 float t0 = (float)i / n, t1 = (float)(i + 1) / n;
                 Add(tp, Rad(t0), q, Rad(t1), Part.tail, i == 0 ? 7 : 1.5f, new V3(-1, 0, 0), t0, t1);
-                tp = q; tail.Add(Flat(q));
+                tp = q; tail.Add(Flat(q)); thick.Add(Rad(t1));
                 // Curls more towards the tip, with a slow wave running down it.
                 float w = (float)i / (n - 1), share = 7f / n * (0.55f + 0.9f * w);
                 el += pose.tailCurl * 1.16f * share; sd += (pose.tailSideCurl + pose.tailWave * sin(time * 3.2f - w * 3.4f)) * share;
             }
+        }
+
+        o.tail = s.animal == Animal.bunny || s.animal == Animal.bear ? new[] { Flat(pose.hip + new V3(-hr * 0.95f - 2 - 3 * s.tail, 0, 5)) } : tail.ToArray();
+        o.tailR = s.animal == Animal.bunny || s.animal == Animal.bear ? new[] { 7 * s.tail } : thick.ToArray();
+        // A long tail is only hidden where the flames would cover the face; a short one when it is right behind the body.
+        bool stub = o.tail.Length == 1; var tipAt = o.tail[o.tail.Length - 1]; var headAt = Flat(pose.head);
+        o.tailBehind = Proj(World(stub ? pose.hip + new V3(-hr, 0, 4) : tp)).z < Proj(World(stub ? pose.hip : pose.head)).z && (stub ? abs(tipAt.x - Flat(pose.hip).x) < hr * 0.5f : abs(tipAt.x - headAt.x) < 25 * hs && abs(tipAt.y - headAt.y) < 50 * hs);
+        if (s.halo)
+        {   // Just above the ears. A bunny wears it around them.
+            float up = s.animal == Animal.bunny ? 33 : s.animal == Animal.bear || s.animal == Animal.dog ? 27 : 13 + 24 * e; up += 3 + sin(time * 2.2f) * 1.3f; o.halo = new V2[40];
+            for (int i = 0; i < 40; i++) { float a = i / 40f * 2 * PI; o.halo[i] = Flat(H(-4 + 15 * sin(a), 15 * cos(a), up)); }
         }
 
         // Accessories

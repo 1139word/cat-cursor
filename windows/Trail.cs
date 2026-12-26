@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Linq;
+using static M;
+
+/// What the character leaves behind while it runs.
+enum Trail { none, stars, ribbon, paws }
+
+/// Everything of a trail that is still visible. Works in points, y up.
+sealed class Wake
+{
+    sealed class Bit { public P2 p; public double vx, vy, age, life; public float r, turn, spin; public bool light; }
+    readonly List<Bit> bits = new List<Bit>(); readonly List<(P2 p, double t)> path = new List<(P2, double)>();
+    Trail kind; string colour = "FFD23F"; double clock, owed, unit = 1; bool left;
+    const double Fresh = 0.42;      // how long the ribbon is, in seconds
+    public bool Empty => bits.Count == 0 && path.Count < 2;
+    public void Clear() { bits.Clear(); path.Clear(); owed = 0; }
+
+    /// `feet`: where the cat stands. `move`: its speed. `drift` carries everything along, for the preview, where the cat runs on the spot. `k`: points per rig unit.
+    public void Step(double dt, Style s, P2 feet, double k, P2 move, P2 drift = default)
+    {
+        var now = s.animal == Animal.picture ? Trail.none : s.trail; if (now != kind) { Clear(); kind = now; }
+        clock += dt; unit = k; colour = s.trailColor;
+        foreach (var b in bits) { b.age += dt; double f = Math.Exp(-2.5 * dt); b.vx *= f; b.vy *= f; b.p.x += (b.vx + drift.x) * dt; b.p.y += (b.vy + drift.y) * dt; b.turn += b.spin * (float)dt; }
+        bits.RemoveAll(b => b.age > b.life);
+        for (int i = 0; i < path.Count; i++) path[i] = (new P2(path[i].p.x + drift.x * dt, path[i].p.y + drift.y * dt), path[i].t);
+        path.RemoveAll(q => clock - q.t > Fresh);
+        double speed = hypot(move.x, move.y) / k, went = speed * dt;
+        if (kind == Trail.none) return;
+        if (went > 700) { Clear(); return; }                        // jumped to another screen
+        if (kind == Trail.ribbon) { if (speed > 45 || path.Count > 0 && speed > 12) path.Add((new P2(feet.x, feet.y + 25 * k), clock)); return; }
+        if (speed < 70) return;
+        owed += went / (kind == Trail.paws ? 19 : 8.5);
+        while (owed >= 1)
+        {
+            owed--; double u = random(0, 1); var at = new P2(feet.x - move.x * dt * u, feet.y - move.y * dt * u);
+            if (kind == Trail.paws)
+            {
+                left = !left; double n = speed * k; P2 way = new P2(move.x / n, move.y / n);
+                bits.Add(new Bit { p = new P2(at.x - way.y * (left ? 7 : -7) * k, at.y + way.x * (left ? 4 : -4) * k), life = 1.3, r = 5.2f, turn = (float)Math.Atan2(way.y / 0.55, way.x) });
+            }
+            else bits.Add(new Bit { p = new P2(at.x + random(-13, 13) * k, at.y + random(6, 48) * k), vx = move.x * 0.12 + random(-16, 16) * k, vy = move.y * 0.12 + random(-20, 12) * k, life = random(0.45, 0.95), r = (float)random(3.2, 7.4), turn = (float)random(-0.5, 0.5), spin = (float)random(-2.5, 2.5), light = random(0, 1) < 0.35 });
+        }
+    }
+
+    /// Drops the oldest parts until the rest fits in a picture `most` points wide and high.
+    public bool Bounds(double most, out double l, out double r, out double b, out double t)
+    {
+        double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, m = 16 * unit;
+        bool Fits(P2 p) { double a = Math.Min(x0, p.x - m), c = Math.Max(x1, p.x + m), d = Math.Min(y0, p.y - m), e = Math.Max(y1, p.y + m); if (c - a > most || e - d > most) return false; x0 = a; x1 = c; y0 = d; y1 = e; return true; }
+        for (int i = path.Count - 1; i >= 0; i--) if (!Fits(path[i].p)) { path.RemoveRange(0, i + 1); break; }
+        for (int i = bits.Count - 1; i >= 0; i--) if (!Fits(bits[i].p)) { bits.RemoveRange(0, i + 1); break; }
+        l = x0; r = x1; b = y0; t = y1; return !Empty;
+    }
+
+    public void Draw(Graphics g)
+    {
+        var c = Style.Rgb(colour); float k = (float)unit;
+        if (path.Count > 2)
+        {
+            Band(g, Color.FromArgb(70, c), 25 * k); Band(g, c, 15 * k); Band(g, Mix(c, Color.White, 0.6f), 6 * k);
+        }
+        foreach (var b in bits)
+        {
+            float q = (float)(b.age / b.life), x = (float)b.p.x, y = (float)b.p.y;
+            if (kind == Trail.paws) Paw(g, x, y, b.r * k, b.turn, Color.FromArgb((int)(215 * clamp01((1 - q) * 1.6f)), c));
+            else Twinkle(g, x, y, b.r * k * (1 - q * q) * min(1, q * 9), b.turn, b.light ? Mix(c, Color.White, 0.65f) : c);
+        }
+    }
+    static Color Mix(Color a, Color b, float t) => Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+    /// The path as one shape that gets thinner towards its end.
+    void Band(Graphics g, Color c, float width)
+    {
+        var pts = new List<(PointF p, float w)>();
+        foreach (var (p, t) in path)
+        {
+            var q = new PointF((float)p.x, (float)p.y); if (pts.Count > 0 && hypot(q.X - pts[pts.Count - 1].p.X, q.Y - pts[pts.Count - 1].p.Y) < 1.5f) continue;
+            pts.Add((q, width / 2 * (float)Math.Pow(1 - (clock - t) / Fresh, 0.8)));
+        }
+        int n = pts.Count; if (n < 3) return; var a = new PointF[n]; var b = new PointF[n];
+        for (int i = 0; i < n; i++)
+        {
+            PointF from = pts[Math.Max(0, i - 1)].p, to = pts[Math.Min(n - 1, i + 1)].p; float dx = to.X - from.X, dy = to.Y - from.Y, d = max(0.001f, hypot(dx, dy)), w = max(0, pts[i].w);
+            a[i] = new PointF(pts[i].p.X - dy / d * w, pts[i].p.Y + dx / d * w); b[i] = new PointF(pts[i].p.X + dy / d * w, pts[i].p.Y - dx / d * w);
+        }
+        using (var p = new GraphicsPath(FillMode.Winding)) using (var f = new SolidBrush(c)) { p.AddPolygon(a.Concat(b.Reverse()).ToArray()); g.FillPath(f, p); }
+    }
+    static void Twinkle(Graphics g, float x, float y, float r, float turn, Color c)
+    {
+        if (r < 0.3f) return; var pts = new PointF[8];
+        for (int i = 0; i < 8; i++) { float q = turn + i * PI / 4, l = i % 2 == 0 ? r : r * 0.34f; pts[i] = new PointF(x + sin(q) * l, y + cos(q) * l); }
+        using (var p = new GraphicsPath()) using (var n = new Pen(Style.Rgb("FAFAF7"), r * 0.34f) { LineJoin = LineJoin.Round }) using (var b = new SolidBrush(c)) { p.AddPolygon(pts); g.DrawPath(n, p); g.FillPath(b, p); }
+    }
+    static void Paw(Graphics g, float x, float y, float r, float turn, Color c)
+    {
+        if (c.A == 0) return; var st = g.Save(); g.TranslateTransform(x, y); g.ScaleTransform(1, 0.55f); g.RotateTransform(turn * 57.29578f);
+        using (var b = new SolidBrush(c))
+        {
+            g.FillEllipse(b, -r * 0.75f, -r * 0.72f, r * 1.25f, r * 1.44f);
+            foreach (var (u, v) in new[] { (0.6f, 0.95f), (1.12f, 0.36f), (1.12f, -0.36f), (0.6f, -0.95f) }) g.FillEllipse(b, r * (u - 0.32f), r * (v - 0.29f), r * 0.64f, r * 0.58f);
+        }
+        g.Restore(st);
+    }
+    /// For the tiles in the settings.
+    public static Bitmap Picture(Trail kind, string colour, int px)
+    {
+        var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(b))
+        {
+            Effects.Setup(g, px, px / 38f); var c = Style.Rgb(colour);
+            if (kind == Trail.none) using (var n = new Pen(Color.FromArgb(90, 0, 0, 0), 1.7f)) { g.DrawEllipse(n, 9.9f, 9.9f, 18.2f, 18.2f); g.DrawLine(n, 12.6f, 12.6f, 25.4f, 25.4f); }
+            else if (kind == Trail.stars) { Twinkle(g, 25, 23, 9, 0.1f, c); Twinkle(g, 11, 13, 6, -0.2f, c); Twinkle(g, 11, 28, 4, 0.3f, Mix(c, Color.White, 0.5f)); }
+            else if (kind == Trail.paws) { Paw(g, 9, 11, 5, 0.5f, c); Paw(g, 18, 24, 5, 0.5f, c); Paw(g, 28, 17, 5, 0.5f, c); }
+            else { var w = new Wake { clock = 1, colour = colour, unit = 0.42 }; for (int i = 0; i <= 12; i++) w.path.Add((new P2(4 + i * 2.4, 19 + 6 * Math.Sin(i * 0.5)), 1 - Fresh * (12 - i) / 12.0 * 0.98)); w.Draw(g); }
+        }
+        return b;
+    }
+}
+
+/// The layer right under the cat, for things that stay where they are while the cat moves on: its trail and the vacuum.
+sealed class Floor : IDisposable
+{
+    Layer win; bool shown; int w, h;
+    public readonly Wake wake = new Wake();
+    public bool Busy => shown;
+
+    /// `S`: pixels per point.
+    public void Step(double dt, Follower f, Style s, double k, double S, double alpha, Layer cat)
+    {
+        wake.Step(dt, s, f.pos, k, f.speed);
+        bool any = wake.Bounds(1000, out double l, out double r, out double b, out double t);
+        if (f.vacuum.Seen) { var v = f.vacuum.pos; double m = 50 * k; l = any ? Math.Min(l, v.x - m) : v.x - m; r = any ? Math.Max(r, v.x + m) : v.x + m; b = any ? Math.Min(b, v.y - m) : v.y - m; t = any ? Math.Max(t, v.y + m) : v.y + m; any = true; }
+        if (!any || alpha < 0.01) { if (shown) { win.Show(false); shown = false; } return; }
+        if (win == null) win = new Layer(false);
+        int left = (int)Math.Floor(l * S), top = (int)Math.Floor(-t * S), nw = (int)Math.Ceiling(r * S) - left + 1, nh = (int)Math.Ceiling(-b * S) - top + 1;
+        // A new picture for every size would be slow, so sizes go in steps and small changes keep the old one.
+        if (nw > w || nh > h || nw + 384 < w || nh + 384 < h) { w = (nw + 127) / 128 * 128; h = (nh + 127) / 128 * 128; }
+        var c = win.Canvas(w, h); c.Clear();
+        using (var g = Graphics.FromImage(c.bmp))
+        {
+            Effects.Setup(g, h, (float)S, (float)(left / S), (float)(-(top + h) / S)); wake.Draw(g);
+            if (f.vacuum.Seen) { g.TranslateTransform((float)f.vacuum.pos.x, (float)f.vacuum.pos.y); g.ScaleTransform((float)k, (float)k); Vacuum.Paint(g, f.vacuum.dir, f.vacuum.show, f.anim.time); }
+        }
+        Native.GdiFlush(); win.Present(left, top, alpha);
+        if (!shown) { win.Show(true); win.Under(cat); shown = true; }
+    }
+    public void Under(Layer cat) { if (shown) win.Under(cat); }
+    public void Dispose() { win?.Dispose(); win = null; shown = false; }
+}

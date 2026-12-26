@@ -19,6 +19,7 @@ class Layer : NativeWindow, IDisposable
     }
     public void Show(bool on) => Native.ShowWindow(Handle, on ? 8 : 0);
     public void Raise() => Native.SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x413);        // other always-on-top windows may have covered us
+    public void Under(Layer other) => Native.SetWindowPos(Handle, other.Handle, 0, 0, 0, 0, 0x413);
     public void Dispose() { DestroyHandle(); s?.Dispose(); s = null; }
 }
 
@@ -75,10 +76,10 @@ sealed class Overlay
     void Loop()
     {
         Native.timeBeginPeriod(1);
-        using (var win = new Layer(false)) using (var ears = new Ears())
+        using (var win = new Layer(false)) using (var floor = new Floor()) using (var ears = new Ears())
         {
             yarn = new Yarn(); follower = new Follower();
-            Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
+            Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0, loud = -9;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -100,11 +101,15 @@ sealed class Overlay
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
                     away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
-                    if (!away) win.Raise();     // the taskbar comes forward whenever it is used
+                    if (!away) { win.Raise(); floor.Under(win); }       // the taskbar comes forward whenever it is used
+                    var mi = new Native.MONITORINFO { size = 40 }; if (Native.GetMonitorInfo(Native.MonitorFromPoint(at, 2), ref mi)) follower.room = (mi.work.l / S, mi.work.r / S, -mi.work.b / S, -mi.work.t / S);
                 }
                 // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
-                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li); bool typed = li.time != lastInput && ears.events == 0; lastInput = li.time;
+                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li);
+                // Volume and mute keys count as input too, but they are not typing.
+                if (said != null || Down(0xAD) || Down(0xAE) || Down(0xAF)) loud = now;
+                bool typed = li.time != lastInput && ears.events == 0 && now - loud > 0.5; lastInput = li.time;
                 MouseSample m;
                 if (script != null) { scripted += dt; if (!(script(scripted) is MouseSample x)) { done?.Invoke(); return; } m = x; }
                 else
@@ -113,6 +118,7 @@ sealed class Overlay
                     said = null;
                 }
                 if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
+                if (m.volume != null) typing = false;       // come back to say something about the new volume
                 ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
@@ -134,10 +140,11 @@ sealed class Overlay
                     win.Present(left, bottom - h, fade * model.set.opacity); watch?.Invoke(scripted, c, follower);
                 }
                 else win.Present(left, bottom - h, 0);
+                floor.Step(dt, follower, model.Current, k * follower.shrink, S, fade * model.set.opacity, win);
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
-                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && follower.anim.act != Act.play;
+                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !floor.Busy && follower.anim.act != Act.play;
                 if (script != null) Thread.Sleep(8);
                 else if (follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);

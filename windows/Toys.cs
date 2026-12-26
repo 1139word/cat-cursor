@@ -7,15 +7,15 @@ using System.Linq;
 using static M;
 
 /// What the character plays with when it is left alone. The same as Toys.swift on the Mac.
-enum Plaything { none, any, yarn, mouse, feather, fish }
+enum Plaything { none, any, yarn, mouse, feather, fish, vacuum }
 
 struct Spot { public V3 p; public float turn; public bool back; }
 
 static class Toys
 {
-    public static readonly Plaything[] Real = { Plaything.yarn, Plaything.mouse, Plaything.feather, Plaything.fish };
+    public static readonly Plaything[] Real = { Plaything.yarn, Plaything.mouse, Plaything.feather, Plaything.fish, Plaything.vacuum };
     public static Plaything Read(string s) => Enum.TryParse(s, out Plaything p) && Enum.IsDefined(typeof(Plaything), p) ? p : Plaything.yarn;
-    public static Plaything Pick(this Plaything p) => p == Plaything.any ? Real[Math.Min(3, (int)random(0, 4))] : p == Plaything.none ? Plaything.yarn : p;
+    public static Plaything Pick(this Plaything p) => p == Plaything.any ? Real[Math.Min(Real.Length - 1, (int)random(0, Real.Length))] : p == Plaything.none ? Plaything.yarn : p;
 
     /// One tap of the ball: from which side, how far along, and whether it flies up this time.
     static void Bat(float t, out float side, out float q, out bool high) { float c = t / 0.75f; int n = (int)c; side = n % 2 == 0 ? 1 : -1; q = frac(c); high = n % 5 == 4; }
@@ -26,6 +26,7 @@ static class Toys
         var s = new Spot();
         switch (toy)
         {
+            case Plaything.vacuum: break;       // the cat stands on it
             case Plaything.mouse:
             {
                 float u = t % 5.6f, g = 2 * PI * smooth(u / 2.8f);
@@ -109,6 +110,14 @@ static class Toys
                 else Crouch(ref p);
                 break;
             }
+            case Plaything.vacuum:      // sits on top, tail up, looking around
+            {
+                float look = sin(t * 0.9f) * 0.5f, sway = sin(t * 2.6f);
+                p.hip = new V3(-9, 0, 18); p.chest = new V3(3, sway * 0.8f, 37); p.head = new V3(9, sway * 1.6f + look * 3, 61 + sin(t * 2.4f) * 0.6f); p.hipR = 18; p.chestR = 14;
+                p.fl = new V3(13, 6, 5); p.fr = new V3(13, -6, 5); p.hl = new V3(3, 11, 5); p.hr = new V3(3, -11, 5); p.headYaw = look; p.headRoll = sway * 0.05f; p.headPitch = 0.05f;
+                p.tailBase = new V3(-12, 0, 2); p.tailUp = 1.05f; p.tailCurl = 0.13f; p.tailSide = sin(t * 3.1f) * 0.35f;
+                break;
+            }
             default:
             {
                 Bat(t, out float a, out float q, out bool high);
@@ -131,6 +140,7 @@ static class Toys
     // ---- drawings. Canvas units, y up.
     public static void Draw(Graphics g, Animator a)
     {
+        if (a.toy == Plaything.vacuum) return;      // drawn under the cat
         var s = a.toy.At(a.toyTime); float h = a.heading, k = a.toyShow;
         PointF On(V3 v) => new PointF(120 + v.x * cos(h) - v.y * sin(h), 58 + (v.x * sin(h) + v.y * cos(h)) * 0.42f + v.z * 0.9075f);
         PointF p = On(s.p), low = On(new V3(s.p.x, s.p.y, 0)); float far = max(0.4f, 1 - s.p.z / 90), w = a.toy == Plaything.fish ? 26 : 19;
@@ -180,6 +190,7 @@ static class Toys
                 Edge(fin, body); Fill(fin, "F08A4B"); Fill(body, "4FA9D8"); foreach (float x in new[] { -4.5f, -0.5f, 3.5f }) Line(Keep(Arc(P(x, 4.6f), P(x + 2.6f, 0), P(x, -4.6f))), "FFFFFF", 1.2f, 0.75f);
                 var eye = Keep(new GraphicsPath()); eye.AddLine(7.6f, 3, 10, 0.6f); eye.StartFigure(); eye.AddLine(10, 3, 7.6f, 0.6f); Line(eye, "1D1D1F", 1.1f); break;
             }
+            case Plaything.vacuum: { var st = g.Save(); g.TranslateTransform(0, -3); g.ScaleTransform(0.43f, 0.43f); Vacuum.Paint(g, -2.2f, 1, t); g.Restore(st); break; }
             default:
             {
                 string k = Model.Accent; var o = Keep(Oval(0, 0, 8.5f, 8.5f)); var end = Keep(Curve(P(6, -6), P(10, -11), P(12, -1), P(17, -5)));
@@ -198,7 +209,7 @@ static class Toys
         using (var g = Graphics.FromImage(b))
         {
             Effects.Setup(g, px, px / 38f);
-            if (toy == Plaything.any) for (int i = 0; i < 4; i++) { var st = g.Save(); g.TranslateTransform(i % 2 == 0 ? 10.3f : 27.7f, i < 2 ? 28 : 9.5f); g.ScaleTransform(0.52f, 0.52f); if (Real[i] == Plaything.feather) g.TranslateTransform(0, 9); Real[i].Paint(g, 0.1f); g.Restore(st); }
+            if (toy == Plaything.any) for (int i = 0; i < Real.Length; i++) { var st = g.Save(); g.TranslateTransform(i == 4 ? 19 : i % 2 == 0 ? 10.3f : 27.7f, i == 4 ? 18.5f : i < 2 ? 30 : 7.5f); g.ScaleTransform(0.48f, 0.48f); if (Real[i] == Plaything.feather) g.TranslateTransform(0, 9); Real[i].Paint(g, 0.1f); g.Restore(st); }
             else if (toy == Plaything.none) using (var n = Round(Color.FromArgb(90, 0, 0, 0), 1.7f)) { g.DrawEllipse(n, 9.9f, 9.9f, 18.2f, 18.2f); g.DrawLine(n, 12.6f, 12.6f, 25.4f, 25.4f); }
             else { g.TranslateTransform(19 + (toy == Plaything.mouse ? 3 : 0), 19 + (toy == Plaything.feather ? 9 : toy == Plaything.mouse ? -3 : 0)); g.ScaleTransform(1.05f, 1.05f); toy.Paint(g, 0.1f); }
         }
@@ -208,12 +219,12 @@ static class Toys
     public static void Sheet(string path)
     {
         const int cw = 200, chh = 184, cols = 18;
-        using (var o = new Bitmap(cw * 9, chh * 8, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(o))
+        using (var o = new Bitmap(cw * 9, chh * 2 * Real.Length, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(o))
         {
             g.Clear(Style.Rgb("F4F4F2"));
-            for (int n = 0; n < 4; n++)
+            for (int n = 0; n < Real.Length; n++)
             {
-                var a = new Animator { heading = n % 2 == 0 ? -2.35f : -0.8f, toys = Real[n] }; a.play(Act.play); var s = Style.Builtins[new[] { 1, 0, 8, 4 }[n]];
+                var a = new Animator { heading = n % 2 == 0 ? -2.35f : -0.8f, toys = Real[n] }; a.play(Act.play); var s = Style.Builtins[new[] { 1, 0, 8, 4, 2 }[n]];
                 for (int k = 0; k < cols; k++) { for (int i = 0; i < 21; i++) a.step(1 / 60f); using (var to = new Surface(cw, chh)) { Still.Live(to, a, s, cw / 240f); Native.GdiFlush(); g.DrawImage(to.bmp, k % 9 * cw, (n * 2 + k / 9) * chh); } }
             }
             o.Save(path, ImageFormat.Png);

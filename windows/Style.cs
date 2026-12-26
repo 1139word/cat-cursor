@@ -24,6 +24,10 @@ sealed class Style
     public string accent = "E5B437";
     public Accessory accessory = Accessory.none;
     public string accessoryColor = "D8392F";
+    public bool halo = false, fireTail = false;
+    public string haloColor = "FFD23F", fireColor = "FF6A1A";
+    public Trail trail = Trail.none;
+    public string trailColor = "FFD23F";
     public float chub = 1, head = 1, ears = 1, tail = 1, fluff = 1;
     public string word = "MEOW!", emoji = "\U0001F438", imageFile = null;
 

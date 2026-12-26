@@ -76,8 +76,11 @@ sealed class Animator
     public float gait = 1.3f;       // cycles per second, set by the follower
     public bool held;               // button still down: keep the paw on the ground
     public float rollAngle, rollSpeed = 5, loudness = 0.7f;
-    float blinkAt = 2, twitchAt = 3;
+    float blinkAt = 2, twitchAt = 3, stood;
     public Plaything toys = Plaything.yarn, toy = Plaything.yarn;     // what it may play with, and the toy in use
+    public bool driven;                 // the follower drives the vacuum. In the settings it turns on the spot instead
+    public float deck, whirl;           // how high the cat stands, and that turning
+    public bool joy; public P2 wind;    // enjoying the ride; and how fast the cat moves over the screen, which bends flames
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
 
     public bool finished => act.Duration() is float d && t >= d;
@@ -96,7 +99,7 @@ sealed class Animator
         if (a == Act.roll) rollAngle = 0;
         if (a == Act.play) toy = toys.Pick();
     }
-    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; pose = target(); motion = default; }
+    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; pose = target(); motion = default; stood = 0; }
 
     public void step(float dt)
     {
@@ -120,8 +123,15 @@ sealed class Animator
         }
         // Whole-body rotations wrap, so unwind them before blending back.
         if (act != Act.roll && abs(pose.rollY) > PI) { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0; }
-        var goal = target();
+        if (!driven)
+        {
+            deck = toy == Plaything.vacuum ? Vacuum.Deck * toyShow : 0;
+            whirl = act == Act.play && toy == Plaything.vacuum ? wrapAngle(whirl + dt * (sin(toyTime * 0.7f) > 0.3f ? 5 : 1.2f)) : whirl * (float)Math.Exp(-8 * dt);
+        }
+        // The floor of the vacuum is not part of the pose, so springs never make the cat sink into it.
+        pose.lift -= stood; var goal = target();
         Pose.Spring(ref pose, ref motion, goal, rate, min(dt, 0.05f));
+        pose.lift += deck; stood = deck;
         if (act == Act.roll) { pose.rollY = goal.rollY; motion.rollY = 0; }
         pose.squash = clamp(pose.squash, -0.22f, 0.2f); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck);
         pose.earBack = clamp(pose.earBack, -0.15f, 1);
@@ -137,7 +147,7 @@ sealed class Animator
                 case Act.sleep: return t > 0.8f ? EyeMode.closed : EyeMode.open;
                 case Act.purr: case Act.meow: return EyeMode.happy;
                 case Act.fall: return EyeMode.dizzy;
-                case Act.play: return toy.Happy(t) ? EyeMode.happy : EyeMode.open;
+                case Act.play: return (toy == Plaything.vacuum ? joy : toy.Happy(t)) ? EyeMode.happy : EyeMode.open;
                 case Act.wake: return t < 0.55f ? EyeMode.closed : EyeMode.open;
                 case Act.stretch: return t > 0.35f && t < 0.95f ? EyeMode.closed : EyeMode.open;
                 default: return EyeMode.open;
@@ -145,7 +155,7 @@ sealed class Animator
         }
     }
     /// Extra turn on top of the heading (spinning, turning while purring).
-    public float spin => act == Act.purr ? smooth(t / 2) * 2 * PI : act == Act.fall ? smooth(t / 0.8f) * 4 * PI : 0;
+    public float spin => act == Act.purr ? smooth(t / 2) * 2 * PI : act == Act.fall ? smooth(t / 0.8f) * 4 * PI : whirl;
     float viewSide => cos(heading) <= 0 ? 1 : -1;
 
     V3 foot(float p, float amp, float lift) {
