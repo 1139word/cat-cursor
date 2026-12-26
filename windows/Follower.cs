@@ -33,6 +33,8 @@ sealed class Follower
     public readonly Vacuum vacuum = new Vacuum();
     public (double l, double r, double b, double t)? room;      // the edges of the screen, so the vacuum turns round there
     public P2 speed;                    // of the cat over the screen, points per second
+    public bool allowZoomies, zooming;  // now and then it runs for the fun of it
+    double zoomAt = 9, zoomUntil, dashIn, angle, way; bool laps; P2 dash;
     public Follower() { anim.driven = true; }
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
 
@@ -68,13 +70,33 @@ sealed class Follower
         Act? shake = null;
         if (reversals.Count >= 5 && cooldown <= 0 && !m.left) { shake = reversals.Average(r => r.speed) > 1100 ? Act.fall : Act.purr; reversals.Clear(); cooldown = 3; }
 
+        // Zoomies: after a quiet while the cat suddenly has to run, across the pointer or in rings around it.
+        // Using the mouse or the keyboard ends them at once. The idea is from Edbert Chan's version for the Mac.
+        if (calm == 0) { zooming = false; zoomAt = random(8, 10); }
+        if (act == Act.play || carried) zoomAt = Math.Max(zoomAt, calm + 3);
+        if (zooming && (calm > zoomUntil || !allowZoomies || carried)) zooming = false;
+        else if (!zooming && allowZoomies && calm > zoomAt && (act == Act.sit || act == Act.idle) && !vacuum.Seen && !m.busy && !(allowSleep && idle > (toy == Plaything.none ? 36 : 76)))
+        {
+            zooming = true; laps = random(0, 1) < 0.5; zoomUntil = calm + random(2.2, 3); zoomAt = zoomUntil + random(14, 22); playFrom = Math.Max(playFrom, zoomUntil + 1.5);
+            angle = Math.Atan2((m.p.y - pos.y) / 0.62, m.p.x - pos.x) + Math.PI; way = random(0, 1) < 0.5 ? -1 : 1; dashIn = 0;
+        }
+        if (zooming)
+        {
+            double r = 0;
+            if (laps) { angle += way * 6.2 * dt; r = (150 + 45 * Math.Sin(angle * 1.7)) * k; }
+            else if ((dashIn -= dt) <= 0) { dashIn = random(0.34, 0.5); angle += Math.PI + random(-0.9, 0.9); r = random(130, 210) * k; }
+            if (r > 0) dash = new P2(m.p.x + Math.Cos(angle) * r, m.p.y + Math.Sin(angle) * r * 0.62);
+            if (room is var (rl, rr, rb, rt)) dash = new P2(Math.Max(Math.Min(rl + 40 * k, m.p.x), Math.Min(Math.Max(rr - 40 * k, m.p.x), dash.x)), Math.Max(Math.Min(rb + 20 * k, m.p.y), Math.Min(Math.Max(rt - 110 * k, m.p.y), dash.y)));
+        }
+        anim.joy |= zooming; var aim = zooming ? dash : m.p;
+
         // Where to look and stand: paws just behind the pointer.
-        P2 to = new P2(m.p.x - pos.x, m.p.y - pos.y); double dist = hypot(to.x, to.y);
-        var tail = trail ?? m.p; double px = m.p.x - tail.x, py = m.p.y - tail.y, leash = hypot(px, py), reachLeash = 12 * k;
+        P2 to = new P2(aim.x - pos.x, aim.y - pos.y); double dist = hypot(to.x, to.y);
+        var tail = trail ?? aim; double px = aim.x - tail.x, py = aim.y - tail.y, leash = hypot(px, py), reachLeash = 12 * k;
         trail = tail;
         if (leash > reachLeash)
         {
-            trail = new P2(m.p.x - px / leash * reachLeash, m.p.y - py / leash * reachLeash);
+            trail = new P2(aim.x - px / leash * reachLeash, aim.y - py / leash * reachLeash);
             wanted = (float)Math.Atan2(py / 0.62, px);
         }
         // Settle facing the viewer, so the body never hides what the pointer is on for long.
@@ -92,7 +114,7 @@ sealed class Follower
         }
         else anim.turnRate = 0;
         var g = Rig.ProjectGround(cos(anim.heading) * 33, sin(anim.heading) * 33);
-        double ex = m.p.x - g.x * k - pos.x, ey = m.p.y - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
+        double ex = aim.x - g.x * k - pos.x, ey = aim.y - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
         gap = dist;
         if (carried) { err = 0; speed = vacuum.pace * k; }
         // Busy spinning or purring: stay put, but glide along if the pointer leaves.
@@ -135,6 +157,7 @@ sealed class Follower
             anim.toys = Plaything.vacuum;
             anim.play(vacuum.phase != Vacuum.Phase.come ? Act.play : vacuum.pace > 0 ? Act.walk : Act.idle);
         }
+        else if (zooming) anim.play(Act.run);
         else if (moving)
         {
             if (act == Act.sleep && anim.t > 3 && dist < 90 * k) anim.play(Act.wake);

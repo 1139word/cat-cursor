@@ -149,6 +149,7 @@ sealed class Animator
                 case Act.sleep: return t > 0.8f ? EyeMode.closed : EyeMode.open;
                 case Act.purr: case Act.meow: return EyeMode.happy;
                 case Act.fall: return EyeMode.dizzy;
+                case Act.run when joy: return EyeMode.happy;
                 case Act.play: return (toy == Plaything.vacuum ? joy : toy.Happy(t)) ? EyeMode.happy : EyeMode.open;
                 case Act.wake: return t < 0.55f ? EyeMode.closed : EyeMode.open;
                 case Act.stretch: return t > 0.35f && t < 0.95f ? EyeMode.closed : EyeMode.open;
