@@ -48,7 +48,11 @@ Halo, api, trail, kostum, dan kekuatan super ada di tab **Extras** (ikon pita). 
 
 ## Credits
 
-The app, its characters and its drawings are by [brocketdesign](https://github.com/brocketdesign/cat-cursor). This mod is not made or supported by them, so please don't report problems with these additions to the original project.
+- **Idea:** the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899), which inspired the original app.
+- **App, characters and drawings:** [brocketdesign](https://github.com/brocketdesign/cat-cursor).
+- **Ideas for some of the additions:** the people named in the table above, from their pull requests to the original project.
+
+This mod is not made or supported by any of them, so please don't report problems with these additions to the original project.
 
 ---
 
