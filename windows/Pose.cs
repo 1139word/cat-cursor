@@ -30,7 +30,7 @@ static class Acts
 struct Pose
 {
     public V3 hip, chest, head, fl, fr, hl, hr, tailBase;
-    public float headYaw, headPitch, headRoll, earBack, tailUp, tailCurl, tailSide, tailSideCurl, rollX, rollY, lift, hipR, chestR, eyeOpen, mouth, tuck, squash, tailWave;
+    public float headYaw, headPitch, headRoll, earBack, tailUp, tailCurl, tailSide, tailSideCurl, rollX, rollY, lift, hipR, chestR, eyeOpen, mouth, tuck, squash, tailWave, earL, earR;     // earL and earR turn one ear outwards
 
     public static readonly Pose Rest = new Pose {
         hip = new V3(-17, 0, 33), chest = new V3(11, 0, 34), head = new V3(23, 0, 58), fl = new V3(13, 7, 5), fr = new V3(13, -7, 5), hl = new V3(-20, 7.5f, 5), hr = new V3(-20, -7.5f, 5), tailBase = new V3(-11, 0, 7),
@@ -40,11 +40,11 @@ struct Pose
     static readonly Pose Speed = new Pose {
         hip = All(1), chest = All(1), head = All(0.82f), fl = All(1.5f), fr = All(1.5f), hl = All(1.5f), hr = All(1.5f), tailBase = All(1),
         headYaw = 0.8f, headPitch = 0.8f, headRoll = 0.7f, earBack = 0.95f, tailUp = 0.55f, tailCurl = 0.42f, tailSide = 0.5f, tailSideCurl = 0.4f,
-        rollX = 0.8f, rollY = 0.8f, lift = 1, hipR = 1, chestR = 1, eyeOpen = 2, mouth = 1.4f, tuck = 1.2f, squash = 0.9f, tailWave = 0.6f };
+        rollX = 0.8f, rollY = 0.8f, lift = 1, hipR = 1, chestR = 1, eyeOpen = 2, mouth = 1.4f, tuck = 1.2f, squash = 0.9f, tailWave = 0.6f, earL = 1.5f, earR = 1.5f };
     static readonly Pose Calm = new Pose {
         hip = All(0.68f), chest = All(0.68f), head = All(0.55f), fl = All(1), fr = All(1), hl = All(1), hr = All(1), tailBase = All(1),
         headYaw = 0.6f, headPitch = 0.5f, headRoll = 0.5f, earBack = 0.35f, tailUp = 0.75f, tailCurl = 0.7f, tailSide = 0.5f, tailSideCurl = 0.55f,
-        rollX = 0.8f, rollY = 1, lift = 0.8f, hipR = 0.6f, chestR = 0.6f, eyeOpen = 1, mouth = 0.7f, tuck = 1, squash = 0.34f, tailWave = 1 };
+        rollX = 0.8f, rollY = 1, lift = 0.8f, hipR = 0.6f, chestR = 0.6f, eyeOpen = 1, mouth = 0.7f, tuck = 1, squash = 0.34f, tailWave = 1, earL = 0.5f, earR = 0.5f };
 
     /// Moves `a` towards `goal` as if every joint hung on a spring.
     public static unsafe void Spring(ref Pose a, ref Pose v, Pose goal, float rate, float dt)
@@ -76,7 +76,7 @@ sealed class Animator
     public float gait = 1.3f;       // cycles per second, set by the follower
     public bool held;               // button still down: keep the paw on the ground
     public float rollAngle, rollSpeed = 5, loudness = 0.7f;
-    float blinkAt = 2, twitchAt = 3, stood;
+    float blinkAt = 2, twitchAt = 3, stood; int twitch;     // what the ears do next: flick one or both, or listen to one side
     public Plaything toys = Plaything.yarn, toy = Plaything.yarn;     // what it may play with, and the toy in use
     public bool driven;                 // the follower drives the vacuum. In the settings it turns on the spot instead
     public float deck, whirl;           // how high the cat stands, and that turning
@@ -113,7 +113,7 @@ sealed class Animator
         phase = frac(phase + gait * dt);
         if (act == Act.roll) rollAngle += rollSpeed * dt;
         if (time > blinkAt + 0.16f) blinkAt = time + (float)random(1.8, 4.5);
-        if (time > twitchAt + 0.25f) twitchAt = time + (float)random(2.5, 6);
+        if (time > twitchAt + (twitch >= 3 ? 1.3f : 0.3f)) { twitchAt = time + (float)random(2, 5); twitch = (int)random(0, 4.99); }
         float rate = 19;
         switch (act)
         {
@@ -255,11 +255,18 @@ sealed class Animator
         }
         if (act == Act.idle || act == Act.sit || act == Act.walk || act == Act.loading || act == Act.play) {
             if (time > blinkAt) { p.eyeOpen = 0; }
-            if (time > twitchAt) { p.earBack += 0.3f; }
+            if (time > twitchAt) Ears(ref p);
         }
+        else if (act == Act.sleep && t > 2 && time > twitchAt && twitch < 2) Ears(ref p);      // a dream
         return p;
     }
 
+    void Ears(ref Pose p)
+    {
+        float x = time - twitchAt;
+        if (twitch >= 3) { if (twitch == 3) p.earL = 0.85f; else p.earR = 0.85f; return; }
+        float flick = x < 0.08f || x > 0.16f && x < 0.24f ? 1 : -0.1f; if (twitch != 1) p.earL = flick; if (twitch != 0) p.earR = flick;
+    }
     void walk(ref Pose p) {
         float a = 11, w = phase * 2 * PI;
         p.fl += foot(phase, a, 8); p.hr += foot(phase + 0.08f, a, 7); p.fr += foot(phase + 0.5f, a, 8); p.hl += foot(phase + 0.58f, a, 7);

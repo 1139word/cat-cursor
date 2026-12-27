@@ -114,7 +114,7 @@ sealed unsafe class Renderer
         for (int i = 0; i < n; i++)
         {
             var q = f.prims[i];
-            q.a.x -= ox; q.a.y -= oy; q.b.x -= ox; q.b.y -= oy; q.sh.x -= ox; q.sh.y -= oy; q.sh.z -= ox; q.sh.w -= oy; pr[i] = q;
+            q.a.x -= ox; q.a.y -= oy; q.b.x -= ox; q.b.y -= oy; q.sh.x -= ox; q.sh.y -= oy; q.sh.z -= ox; q.sh.w -= oy; if (q.info.y >= 20) { q.up.x -= ox; q.up.y -= oy; } pr[i] = q;      // pieces of an ear keep their third corner in up
         }
         Target t; try { t = For(to.w, to.h); } catch (InvalidOperationException) { return false; }
         var update = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, void*, uint, uint, void>)Fn(ctx, 48);

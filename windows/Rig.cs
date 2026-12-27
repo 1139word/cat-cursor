@@ -66,6 +66,17 @@ sealed class Rig
         V3 wa = World(a), wb = World(b); V2 ga = Ground(wa), gb = Ground(wb);
         o.prims.Add(new Prim { a = new V4(Proj(wa), ra), b = new V4(Proj(wb), rb), sh = new V4(ga.x, ga.y, gb.x, gb.y), up = new V4(ViewDir(up ?? new V3(0, 0, 1)), k), info = new V4((float)part, t0, t1, side) });
     }
+    /// The hollow of a cat's or fox's ear: a flat triangle of its own, so that it turns and narrows with the head.
+    void Hollow(V3 a, V3 b, V3 c, V3 open, float side)
+    {
+        o.prims.Add(new Prim { a = new V4(Proj(World(a)), ViewDir(open).z), b = new V4(Proj(World(b)), 0), up = new V4(Proj(World(c)), 0), info = new V4((float)Part.ear, 20, 0, side) });
+    }
+    /// The pink of a rabbit's ear: a tapered stripe that narrows as the ear turns away.
+    void Stripe(V3 a, float ra, V3 b, float rb, V3 open, int piece, float side)
+    {
+        var p = Proj(World(a)); p.z = ViewDir(open).z;
+        o.prims.Add(new Prim { a = new V4(p, ra), b = new V4(Proj(World(b)), rb), info = new V4((float)Part.ear, 21, piece, side) });
+    }
     void Leg(V3 root, V3 paw, bool front)
     {
         var knee = V3.Mix(root, paw, 0.52f) + new V3(front ? -2 : 4, 0, 0); var foot = paw + new V3(3.2f, 0, 0);
@@ -98,15 +109,22 @@ sealed class Rig
         if (s.animal == Animal.bear) Add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, Part.muzzle, 3, U);
 
         // Ears
-        float e = s.ears, back = pose.earBack;
+        float e = s.ears;
         foreach (float side in new[] { 1f, -1f })
         {
+            bool leaf = s.animal == Animal.cat || fox; float flick = side > 0 ? pose.earL : pose.earR, back = pose.earBack + (leaf ? 0 : 0.6f * flick);
             if (s.animal == Animal.bunny)
-            {
-                float flop = 0.12f + back * 0.7f;
-                V3 mid = H(-3 - 18 * flop, side * 9, 12 + 22 * e), tip = H(-4 - 46 * flop, side * (11 + 6 * flop), 10 + 46 * e * (1 - flop * 0.5f));
-                Add(H(-1, side * 7, 11), 6, mid, 7.2f, Part.ear, 5, F, 0, 0.5f, side);
-                Add(mid, 7.2f, tip, 3.6f, Part.ear, 3, F, 0.5f, 1, side);
+            {   // A long leaf: narrow where it grows, widest past the middle, rounded at the top, and bent in one smooth curve.
+                float flop = 0.12f + back * 0.7f, turn = 0.3f + min(0.9f, 0.7f * flick);
+                V3 root = H(-1, side * 7, 11), mid = H(-3 - 18 * flop, side * 9, 12 + 22 * e), tip = H(-4 - 46 * flop, side * (11 + 6 * flop), 10 + 46 * e * (1 - flop * 0.5f));
+                V3 bend = mid * 2 - (root + tip) * 0.5f, open = F * cos(turn) + L * (side * sin(turn));
+                V3 At(float t) => V3.Mix(V3.Mix(root, bend, t), V3.Mix(bend, tip, t), t);
+                for (int k = 0; k < 6; k++) Add(At(k / 6f), Wide(k / 6f), At((k + 1) / 6f), Wide((k + 1) / 6f), Part.ear, k == 0 ? 5 : 0, F, k / 6f, (k + 1) / 6f, side);
+                V3 P(float t, float out_) => At(t) + open * out_;
+                Stripe(P(0.14f, 4.6f), 1.8f, P(0.38f, 6.0f), 4.1f, open, 0, side);
+                Stripe(P(0.38f, 6.0f), 4.1f, P(0.66f, 6.3f), 4.6f, open, 1, side);
+                Stripe(P(0.66f, 6.3f), 4.6f, P(0.93f, 3.4f), 1.0f, open, 2, side);
+                float Wide(float t) => t < 0.55f ? 5.6f + 2.0f * sin(PI / 2 * t / 0.55f) : 3.6f + 4.0f * cos(PI / 2 * (t - 0.55f) / 0.45f);
             }
             else if (s.animal == Animal.bear) Add(H(-2, side * 12, 12), 7 * e, H(-3 - 4 * back, side * 14, 17), 7 * e, Part.ear, 2, F, side: side);
             else if (s.animal == Animal.dog)
@@ -115,11 +133,13 @@ sealed class Rig
                 Add(H(-3 - 6 * back, side * 20, 6), 7.5f * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, Part.ear, 2, F, t0: 0.5f, side: side);
             }
             else
-            {   // Two bones, wide in the middle, for a leaf shape instead of a spike.
-                float tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55f);
-                V3 mid = H(-2.5f - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5f), tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall);
-                Add(H(-2, side * 9, 7), 10.5f, mid, 6.9f, Part.ear, 6, F, 0, 0.5f, side);
-                Add(mid, 6.9f, tip, 1.5f + pose.tuck * 3, Part.ear, 5, F, 0.5f, 1, side);
+            {   // A flat leaf that opens forwards and a little outwards: a fan of three bones that meet in a rounded tip, with a hollow in front.
+                float tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55f), turn = 0.61f + min(1.5f, 0.75f * back + flick), c = cos(turn), s2 = sin(turn); var top = H(-4.5f - 11 * back, side * (13 + 6 * back), 9 + tall);
+                V3 open = F * c + L * (side * s2);
+                V3 At(float across, float out_, float u) => H(-3.6f - s2 * across + c * out_, side * (9.0f + c * across + s2 * out_), u);
+                foreach (float x in new[] { 0f, 1f, -1f })
+                    Add(At(-4.8f * x, 0, 7 - 1.5f * x), x == 0 ? 8.8f : 7.6f, top, 1.1f + pose.tuck * 3, Part.ear, x == 0 ? 6 : 2.2f, F, 0, 1, side);
+                Hollow(At(-6.9f, 7.2f, 7), At(6.5f, 6.4f, 8.4f), H(-4.5f - 11 * back + c * 1.5f, side * (13 + 6 * back + s2 * 1.5f), 9 + tall - 3.6f), open, side);
             }
         }
 
@@ -229,7 +249,7 @@ sealed class Rig
         // Face frame, colours and switches for the shader
         var hc = Proj(World(H(1.2f, 0, 0))); var fur = Style.Vec(s.fur); float lum = fur.x * 0.3f + fur.y * 0.59f + fur.z * 0.11f;
         float Line(float x) => lum < 0.25f ? x + (1 - x) * 0.26f : x * 0.72f;
-        o.u.headC = new V4(hc, R); o.u.headF = new V4(ViewDir(F), 0); o.u.headL = new V4(ViewDir(L), 0); o.u.headU = new V4(ViewDir(U), 0);
+        o.u.headC = new V4(hc, R); o.u.headF = new V4(ViewDir(F), Model.Shaded ? 1 : 0); o.u.headL = new V4(ViewDir(L), 0); o.u.headU = new V4(ViewDir(U), 0);
         o.u.fur = fur; o.u.fur2 = Style.Vec(s.fur2); o.u.eye = Style.Vec(s.eye); o.u.pupil = Style.Vec(s.pupil);
         o.u.outline = Style.Vec(s.outline); o.u.inner = Style.Vec(s.inner); o.u.acc = Style.Vec(s.accessoryColor);
         o.u.line = new V4(Line(fur.x), Line(fur.y), Line(fur.z), 1);

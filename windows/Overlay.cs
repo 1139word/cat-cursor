@@ -8,11 +8,14 @@ using System.Windows.Forms;
 /// A see-through window that always stays on top.
 class Layer : NativeWindow, IDisposable
 {
-    Surface s;
+    Surface s; bool secret;
+    /// Set while the cat should not be in screenshots and recordings. Every layer follows it with its next picture.
+    public static volatile bool Secret;
     public Layer(bool clickable) => CreateHandle(new CreateParams { Caption = "Cat Cursor layer", Style = unchecked((int)0x80000000), ExStyle = 0x80000 | 0x8 | 0x80 | 0x08000000 | (clickable ? 0 : 0x20) });
     public Surface Canvas(int w, int h) { if (s == null || s.w != w || s.h != h) { s?.Dispose(); s = new Surface(w, h); } return s; }
     public void Present(int x, int y, double alpha)
     {
+        if (secret != Secret) { secret = Secret; Native.SetWindowDisplayAffinity(Handle, secret ? 0x11 : 0); }
         var at = new Native.POINT { x = x, y = y }; var zero = new Native.POINT(); var size = new Native.SIZE { w = s.w, h = s.h };
         var b = new Native.BLEND { alpha = (byte)Math.Round(255 * Math.Max(0, Math.Min(1, alpha))), format = 1 };
         Native.UpdateLayeredWindow(Handle, IntPtr.Zero, ref at, ref size, s.dc, ref zero, 0, ref b, 2);
@@ -76,7 +79,7 @@ sealed class Overlay
     void Loop()
     {
         Native.timeBeginPeriod(1);
-        using (var win = new Layer(false)) using (var floor = new Floor()) using (var ears = new Ears()) using (var asker = script == null ? new Asker(loudness, fullscreen) : null)
+        using (var win = new Layer(false)) using (var floor = new Floor()) using (var ears = new Ears()) using (var asker = script == null ? new Asker(loudness, fullscreen, () => model.set.hideCapture && model.set.showInCalls && Capture.InCall()) : null)
         {
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0, loud = -9, ran = 0;
@@ -100,6 +103,7 @@ sealed class Overlay
                     busy = known && (ci.cursor == SystemPointer.Starting || ci.cursor == SystemPointer.Wait);
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
+                    Layer.Secret = script == null && model.set.hideCapture && !(model.set.showInCalls && asker != null && asker.Call);
                     away = game = asker != null && asker.Game;       // something fills the screen
                     var hears = script == null ? hearing() : Hearing.all; deaf = hears != Hearing.all; away |= hears == Hearing.elsewhere;
                     if (!away) { win.Raise(); floor.Under(win); }       // the taskbar comes forward whenever it is used
@@ -109,6 +113,8 @@ sealed class Overlay
                 // Windows hides clicks in administrator programs from us, so there the guess would be wrong.
                 var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li);
                 // Volume and mute keys count as input too, but they are not typing.
+                // Neither are Print Screen and shortcuts with the Windows key, such as Win + Shift + S.
+                if (Down(0x2C) || Down(0x5B) || Down(0x5C)) loud = now;
                 if (said != null || Down(0xAD) || Down(0xAE) || Down(0xAF)) loud = now;
                 bool typed = li.time != lastInput && ears.events == 0 && now - loud > 0.5; lastInput = li.time;
                 MouseSample m;

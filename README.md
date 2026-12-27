@@ -23,9 +23,14 @@ A mod of [Cat Cursor by brocketdesign](https://github.com/brocketdesign/cat-curs
 | **Hides in full screen** | Games, films and slide shows get the normal arrow and no cat. The idea comes from [Andrey Kiryantsev](https://github.com/brocketdesign/cat-cursor/pull/11) |
 | **Quieter if you like** | Turn off the scrolling sound, or the talking when the volume changes. The ideas come from [boyan0707](https://github.com/brocketdesign/cat-cursor/pull/4) and [Ruslan Fedorov](https://github.com/brocketdesign/cat-cursor/pull/26) |
 | **Steadier** | The cat keeps moving when Windows is slow to answer. The idea comes from [NeGitNeGel](https://github.com/brocketdesign/cat-cursor/pull/33) |
+| **Soft light and shadow** | Coats, costumes and eyes have some depth now. One switch brings the flat sticker look back |
+| **Real ears** | The inside of a cat's or fox's ear now narrows as the head turns, and every animal flicks an ear now and then or turns one to listen |
+| **Hides from recordings** | Off at first. The cat stays on your screen but not in screenshots and recordings, and it can still show up while you are in a call |
 | **Volume key fix** | With **Step aside while I type** on, the cat no longer disappears when you change the volume |
 
 The halo, flames, trails, costumes and powers are in the **Extras** tab (the bow), each with its own colour. Everything else is in the **Cursor** tab (the paw).
+
+![Before and after: flat coats on top, soft light below](docs/mod-light.png)
 
 ## Get this mod
 
@@ -42,7 +47,7 @@ The download links further down are for the original app, without these changes.
 
 ## Bahasa Indonesia
 
-Ini mod tidak resmi dari [Cat Cursor buatan brocketdesign](https://github.com/brocketdesign/cat-cursor), khusus Windows. Mod ini menambahkan halo bersinar, ekor api yang mengikuti bentuk ekor tiap hewan, trail, kostum (jubah, topi penyihir, mahkota, kacamata), enam pahlawan super yang sebelumnya hanya ada di Mac, robot vacuum yang bisa dinaiki, dan zoomies (hewan tiba-tiba berlarian saat suasana tenang). Hewan juga lari ke samping saat kamu mengetik dan bersembunyi saat layar penuh, dan suara scroll serta celotehan volume bisa dimatikan. Mod ini juga memperbaiki hewan yang menghilang saat volume diubah.
+Ini mod tidak resmi dari [Cat Cursor buatan brocketdesign](https://github.com/brocketdesign/cat-cursor), khusus Windows. Mod ini menambahkan halo bersinar, ekor api yang mengikuti bentuk ekor tiap hewan, trail, kostum (jubah, topi penyihir, mahkota, kacamata), enam pahlawan super yang sebelumnya hanya ada di Mac, robot vacuum yang bisa dinaiki, dan zoomies (hewan tiba-tiba berlarian saat suasana tenang). Hewan juga lari ke samping saat kamu mengetik dan bersembunyi saat layar penuh, dan suara scroll serta celotehan volume bisa dimatikan. Hewan kini punya cahaya dan bayangan lembut, telinga yang lebih berdimensi dan sesekali bergerak, dan bisa disembunyikan dari screenshot dan rekaman. Mod ini juga memperbaiki hewan yang menghilang saat volume diubah.
 
 Halo, api, trail, kostum, dan kekuatan super ada di tab **Extras** (ikon pita). Robot vacuum dan zoomies ada di tab **Cursor** (ikon kaki). Cara memasangnya sama dengan perintah di atas.
 
@@ -50,7 +55,7 @@ Halo, api, trail, kostum, dan kekuatan super ada di tab **Extras** (ikon pita). 
 
 - **Idea:** the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899), which inspired the original app.
 - **App, characters and drawings:** [brocketdesign](https://github.com/brocketdesign/cat-cursor).
-- **Ideas for some of the additions:** the people named in the table above, from their pull requests to the original project.
+- **Ideas for some of the additions:** the people named in the table above, from their pull requests to the original project. Soft light and hiding from recordings were inspired by the announcement of bitan paul's Cat Cursor 2.0; the code here is our own.
 
 This mod is not made or supported by any of them, so please don't report problems with these additions to the original project.
 

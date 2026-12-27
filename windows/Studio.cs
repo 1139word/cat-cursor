@@ -221,9 +221,9 @@ sealed class Studio : Window
     }
     static BitmapSource Thumb(Style s)
     {
-        if (thumbs.TryGetValue(s.Key, out var hit)) return hit;
+        if (thumbs.TryGetValue(s.Key + Model.Shaded, out var hit)) return hit;
         if (thumbs.Count > 150) thumbs.Clear();
-        return thumbs[s.Key] = Source(ThumbPicture(s, 144));
+        return thumbs[s.Key + Model.Shaded] = Source(ThumbPicture(s, 144));
     }
 
     void Refresh()
@@ -231,8 +231,8 @@ sealed class Studio : Window
         var s = model.Current; power.IsChecked = model.set.enabled; power.Words.Text = L(model.set.enabled ? "state.on" : "state.off"); power.Redraw();
         foreach (var b in looks) { bool on = (string)b.Tag == "yarn" == Toy.Yarn(model); var f = (Border)b.Content; f.Background = on ? Brushes.White : Brushes.Transparent; f.Child.InvalidateVisual(); AutomationProperties.SetName(b, L("look.title") + ": " + L("look." + b.Tag)); AutomationProperties.SetItemStatus(b, on ? L("state.on") : ""); }
         delete.Visibility = s.IsBuiltin ? Visibility.Collapsed : Visibility.Visible; bone.IsEnabled = s.animal != Animal.picture;
-        Colours(); string face = s.Key + model.set.look; if (shown != face) { shown = face; badge.Source = Source(Still.Badge(s, 72)); sign.Stop(); sign.Start(); }
-        var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).ToList(); string now = model.set.look + s.id + string.Join("\n", list.Select(x => x.Key));
+        Colours(); string face = s.Key + model.set.look + Model.Shaded; if (shown != face) { shown = face; badge.Source = Source(Still.Badge(s, 72)); sign.Stop(); sign.Start(); }
+        var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).ToList(); string now = model.set.look + Model.Shaded + s.id + string.Join("\n", list.Select(x => x.Key));
         if (listed != now)
         {
             listed = now; gallery.Children.Clear(); Button on = null;
@@ -383,14 +383,20 @@ sealed class Studio : Window
 
     void CursorForm()
     {
-        var c = model.set; PlaySlider vol = null; PlaySwitch dot = null, rolls = null;
+        var c = model.set; PlaySlider vol = null; PlaySwitch dot = null, rolls = null, calls = null;
         PlaySlider Level(string t, string bit, double lo, double hi, Func<double> get, Action<double> put) => Slide(t, bit, lo, hi, s => get(), v => { put(v); model.SaveSoon(); });
         void Line() => side.Children.Add(new Border { Height = 1, Background = Toy.B("000000", 0.1), Margin = new Thickness(0, 4, 0, 12) });
-        Level(L("cursor.size"), "size", 36, 150, () => c.size, v => c.size = v); Level(L("cursor.opacity"), "opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Line(); ToyTiles(); Line();
+        Level(L("cursor.size"), "size", 36, 150, () => c.size, v => c.size = v); Level(L("cursor.opacity"), "opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Check(L("cursor.shading"), () => c.shading, model.Shade); Line(); ToyTiles(); Line();
         Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; dot.IsEnabled = v; model.SaveSoon(); });
         dot = Check(L("cursor.dot"), () => c.showDot, v => { c.showDot = v; model.SaveSoon(); }); dot.IsEnabled = c.hidePointer;
         Check(L("cursor.typing"), () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); }); Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); }); Check(L("cursor.zoomies"), () => c.zoomies, v => { c.zoomies = v; model.SaveSoon(); });
         Check(L("cursor.fullscreen"), () => c.hideFullscreen, v => { c.hideFullscreen = v; model.SaveSoon(); }); Check(L("cursor.talkVolume"), () => c.talkVolume, v => { c.talkVolume = v; model.SaveSoon(); }); Line();
+        Check(L("cursor.capture"), () => c.hideCapture, v =>
+        {
+            if (v && !Capture.Works()) { v = false; System.Windows.MessageBox.Show(this, L("cursor.captureOld"), "Cat Cursor"); }
+            c.hideCapture = calls.IsEnabled = v; model.SaveSoon(); Fill();
+        });
+        calls = Check(L("cursor.calls"), () => c.showInCalls, v => { c.showInCalls = v; model.SaveSoon(); }); calls.IsEnabled = c.hideCapture; Line();
         Check(L("cursor.sounds"), () => c.sounds, v => { c.sounds = v; vol.IsEnabled = rolls.IsEnabled = v; model.SaveSoon(); model.Sound(Act.meow); });
         vol = Level(L("cursor.volume"), "volume", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); }); vol.IsEnabled = c.sounds;
         rolls = Check(L("cursor.scrollSound"), () => c.scrollSound, v => { c.scrollSound = v; model.SaveSoon(); }); rolls.IsEnabled = c.sounds; Line();
