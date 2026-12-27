@@ -1,8 +1,8 @@
 // The Mac shader, in HLSL.
 struct Prim { float4 a, b, sh, up, info; };
-struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, lineC, inner, acc, p1, p2, p3; };
+struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, lineC, inner, acc, p1, p2, p3, headAcc, faceAcc, neckAcc; };
 cbuffer C0 : register(b0) { U u; };
-cbuffer C1 : register(b1) { Prim pr[100]; };
+cbuffer C1 : register(b1) { Prim pr[260]; };
 float4 vs(uint i : SV_VertexID) : SV_Position { float2 p = float2(i & 2, (i << 1) & 2); return float4(p * 2 - 1, 0, 1); }
 
 float cross2(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
@@ -37,6 +37,7 @@ float4 shade(float2 at) {
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
     bool lit = u.headF.w > .5; float3 soft = 0, skin = 0, front = float3(0, 0, 1); float top = -1e4;       // soft light: one smooth surface instead of many bones
     float3 hol = float3(0, 1, 1), hol2 = float3(0, 1, 1);
+    float vbest = -1e4, vdist = 1e3, vkind = 0; float3 vnrm = float3(0, 0, 1); int vwin = 0;       // see-through things: fairy wings, the glass of a mask
     [loop] for (int i = 0; i < n; i++) {
         Prim q = pr[i];
         if (q.info.y >= 20) {                                                  // the inside of an ear is paint that turns with it
@@ -54,18 +55,28 @@ float4 shade(float2 at) {
             if (a > (q.info.w > 0 ? hol.x : hol2.x)) { float3 v = float3(a, deep, face); if (q.info.w > 0) hol = v; else hol2 = v; }
             continue;
         }
+        // A piece far from this pixel cannot change it, so only its shadow is measured. This keeps a full costume light.
+        int part = int(q.info.x);
+        float gap = length(max(max(min(q.a.xy, q.b.xy) - p, p - max(q.a.xy, q.b.xy)), 0.0)) - max(q.a.w, q.b.w);
+        if (gap < (part == 2 || part == 4 || part == 6 ? 32.0 : u.p1.y + 9.0) || part == 0) {
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
         D = smin(D, d, q.up.w);
         float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
         float r = lerp(q.a.w, q.b.w, t), z = lerp(q.a.z, q.b.z, t);
-        int part = int(q.info.x);
+        bool veil = part == 10 && q.info.y > 3.5;
         if (d < nearest) { nearest = d; near = i; nt = t; }
-        if (d < 0) {
+        if (veil) {
+            vdist = min(vdist, d);
+            if (d < 0) {
+                float2 off = p - lerp(q.a.xy, q.b.xy, t); float h = sqrt(max(r * r - dot(off, off), 0.0));
+                if (z + h > vbest) { vbest = z + h; vwin = i; vkind = q.info.y; vnrm = float3(off, h) / r; }
+            }
+        } else if (d < 0) {
             float2 off = p - lerp(q.a.xy, q.b.xy, t); float h = sqrt(max(r * r - dot(off, off), 0.0));
             float zz = z + h;
             if (zz > best) { best = zz; win = i; wt = t; nrm = float3(off, h) / r; }
         }
-        if (lit && d < 6) {
+        if (lit && d < 6 && !veil) {
             float2 off = p - lerp(q.a.xy, q.b.xy, t); float h = sqrt(max(r * r - dot(off, off), 0.0)), zz = z + h;
             float3 own = float3(off, h) / max(length(float3(off, h)), 1e-3); skin += own * exp(-3 * max(d, 0.0));     // skin: for the filled-in corners between two bones
             if (d < 0) { float k = part >= 10 && part != 12 ? .9 : part == 8 ? .14 : .30; if (zz > top) { soft *= exp((top - zz) * k); top = zz; } soft += exp((zz - top) * k) * own * saturate(-d * .4 + .01); }       // the nearest bone counts the most
@@ -74,15 +85,21 @@ float4 shade(float2 at) {
         if (part == 2) { if (d < dh) { dh = d; headZ = z; } }
         if ((part == 4 || part == 6) && d > 0 && d < dl) { dl = d; legZ = z; }
         if (part == 8) { float k = lit && u.p3.z <= 1 ? 4 : 0; if (q.info.w > 0) dEar = smin(dEar, d, k); else dEar2 = smin(dEar2, d, k); }
+        }
         // The shadow lies on the ground, so it is as squashed as the ground is.
-        float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
+        float2 gy = float2(1, 2.1);
+        if (length(max(max(min(q.sh.xy, q.sh.zw) * gy - p * gy, p * gy - max(q.sh.xy, q.sh.zw) * gy), 0.0)) - max(q.a.w, q.b.w) * .85 > 16.0) continue;
+        float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
         S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
     }
-    if (best < -9e3) { win = near; wt = nt; }
+    bool only = best < -9e3 && vbest > -9e3;                                    // nothing behind the see-through thing
+    if (only) { win = vwin; wt = 0; nrm = vnrm; }
+    else if (best < -9e3) { win = near; wt = nt; }
     Prim w = pr[win];
     int part = int(w.info.x), pat = int(u.p1.x);
     float T = lerp(w.info.y, w.info.z, wt), dorsal = dot(nrm, w.up.xyz);
     float3 sn = lit ? normalize((top > -9e3 ? soft : skin) + float3(0, 0, 1e-3)) : nrm;
+    if (part == 10 && T < -2 && T > -9 && best > -9e3) sn = nrm = normalize(lerp(w.up.xyz + float3(0, 0, .35), nrm, T < -3.5 ? .05 : .42));    // cloth is one sheet, not many rolls
     float3 vF = u.headF.xyz, vL = u.headL.xyz, vU = u.headU.xyz;
     float2 hq = (p - u.headC.xy) / u.headC.w; float hh = 1 - dot(hq, hq);
     float3 hv = float3(hq, sqrt(max(hh, 0.0)));
@@ -165,7 +182,14 @@ float4 shade(float2 at) {
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
             col = lerp(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
         }
-    } else if (part == 10) col = u.acc.rgb * lerp(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
+    } else if (part == 10) col = (w.info.w < .5 ? u.headAcc : w.info.w < 1.5 ? u.faceAcc : w.info.w < 2.5 ? u.neckAcc : u.acc).rgb * lerp(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
+    if (part == 10 && T < -.5 && T > -2 && w.info.y > -9) col *= .76;                                    // a darker panel
+    if (part == 10 && w.info.y <= -10) {                                       // stripes: measured past the ends of the piece too
+        float2 ba = w.b.xy - w.a.xy; float along = lerp(w.info.y, w.info.z, clamp(dot(p - w.a.xy, ba) / max(dot(ba, ba), 1e-3), -.6, 1.6));
+        float wave = sin((along + 10.25) * 3.14159265);
+        col = lerp(col, float3(.97, .96, .94) * lerp(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0)), smoothstep(-.12, .12, wave));
+    }
+    if (part == 10 && T > 1.5 && T < 3) col = lerp(col, ((float3)(1)), .3);    // a lighter one
     else if (part == 11) col = float3(.985, .98, .96) * lerp(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * lerp(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
@@ -247,12 +271,23 @@ float4 shade(float2 at) {
         col = lerp(col, nc, cover((length(g / float2(w2, h2)) - 1) * h2, aa / u.headC.w));
     }
 
+    float veiled = 1;                                                          // how solid this pixel is
+    if (vbest > best) {
+        bool glass = vkind > 5;
+        float3 tint = glass ? float3(.62, .86, .96) : lerp(u.acc.rgb, float3(.62, .90, 1.0), .55 * smoothstep(-1.0, -7.0, vdist));      // wings shimmer towards blue
+        float edge = glass ? 0.0 : smoothstep(-2.2, -.6, vdist);                // a pale line round the wing
+        tint = lerp(tint, ((float3)(1)), .65 * edge);
+        float a = glass ? .22 : lerp(.55, .92, edge);
+        if (only) { col = tint; veiled = a; }
+        else col = lerp(col, tint, a * .85);
+    }
     float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);
     float shadow = u.p3.x * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
     float halo = .10 * smoothstep(ow + 3.5, ow, D);                             // keeps the white edge readable on white pages
     float4 c = float4(0, 0, 0, max(shadow, halo));
     c = c * (1 - rim) + float4(u.outline.rgb, 1) * rim;
-    c = c * (1 - inside) + float4(col, 1) * inside;
+    // a see-through pixel has no white sticker behind it, so the desktop shows
+    c = c * (1 - inside) + float4(col * veiled, veiled) * inside;
     return c;
 }
 // Coat markings have hard edges, so pixels where the colour changes are drawn from four samples.

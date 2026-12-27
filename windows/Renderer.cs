@@ -58,7 +58,7 @@ sealed unsafe class Renderer
         Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 12))(dev, Ptr(a), Size(a), IntPtr.Zero, &s), "Vertex shader"); vs = s;
         Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 15))(dev, Ptr(b), Size(b), IntPtr.Zero, &s), "Pixel shader"); ps = s;
         Release(ref a); Release(ref b);
-        cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * 100);
+        cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * 260);
     }
     void Reset()        // the graphics driver was updated or crashed: start over
     {
@@ -108,9 +108,9 @@ sealed unsafe class Renderer
     }
     bool Try(RigFrame f, Surface to, float scale, float ox, float oy)
     {
-        var u = f.u; int n = Math.Min(100, f.prims.Count);
+        var u = f.u; int n = Math.Min(260, f.prims.Count);
         u.view.x = scale; u.view.y = to.h; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy;
-        Prim* pr = stackalloc Prim[100];
+        Prim* pr = stackalloc Prim[260];
         for (int i = 0; i < n; i++)
         {
             var q = f.prims[i];
