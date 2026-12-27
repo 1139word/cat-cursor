@@ -6,6 +6,8 @@ A mod of [Cat Cursor by brocketdesign](https://github.com/brocketdesign/cat-curs
 
 ![Halo, burning tail, cape, wizard hat, crown and sunglasses](docs/mod-extras.png)
 
+![Six superheroes run, tap and shout, each with its own power](docs/mod-heroes.gif)
+
 ## What this mod adds
 
 | | |
@@ -14,6 +16,7 @@ A mod of [Cat Cursor by brocketdesign](https://github.com/brocketdesign/cat-curs
 | **Burning tail** | Flames that fit the length and thickness of every animal's tail |
 | **Trails** | Sparkles, a ribbon or paw prints behind a running cat |
 | **Costumes** | Cape, wizard hat, crown and sunglasses |
+| **6 superheroes** | Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound, until now only on the Mac, with their suits and powers. Give any of the powers to your own characters too |
 | **Robot vacuum** | Leave the mouse alone and the cat hops on for a ride. Move it and the cat jumps down |
 | **Zoomies** | After a quiet while the cat suddenly runs in rings or a figure of eight around the pointer. The idea comes from [Edbert Chan's Mac version](https://github.com/brocketdesign/cat-cursor/pull/2) |
 | **Runs off while you type** | With **Step aside while I type** on, the cat runs to one side and trots back a few seconds after you stop. The idea comes from [Kattention](https://github.com/brocketdesign/cat-cursor/pull/31) |
@@ -22,7 +25,7 @@ A mod of [Cat Cursor by brocketdesign](https://github.com/brocketdesign/cat-curs
 | **Steadier** | The cat keeps moving when Windows is slow to answer. The idea comes from [NeGitNeGel](https://github.com/brocketdesign/cat-cursor/pull/33) |
 | **Volume key fix** | With **Step aside while I type** on, the cat no longer disappears when you change the volume |
 
-The halo, flames, trails and costumes are in the **Extras** tab (the bow), each with its own colour. Everything else is in the **Cursor** tab (the paw).
+The halo, flames, trails, costumes and powers are in the **Extras** tab (the bow), each with its own colour. Everything else is in the **Cursor** tab (the paw).
 
 ## Get this mod
 
@@ -39,9 +42,9 @@ The download links further down are for the original app, without these changes.
 
 ## Bahasa Indonesia
 
-Ini mod tidak resmi dari [Cat Cursor buatan brocketdesign](https://github.com/brocketdesign/cat-cursor), khusus Windows. Mod ini menambahkan halo bersinar, ekor api yang mengikuti bentuk ekor tiap hewan, trail, kostum (jubah, topi penyihir, mahkota, kacamata), robot vacuum yang bisa dinaiki, dan zoomies (hewan tiba-tiba berlarian saat suasana tenang). Hewan juga lari ke samping saat kamu mengetik dan bersembunyi saat layar penuh, dan suara scroll serta celotehan volume bisa dimatikan. Mod ini juga memperbaiki hewan yang menghilang saat volume diubah.
+Ini mod tidak resmi dari [Cat Cursor buatan brocketdesign](https://github.com/brocketdesign/cat-cursor), khusus Windows. Mod ini menambahkan halo bersinar, ekor api yang mengikuti bentuk ekor tiap hewan, trail, kostum (jubah, topi penyihir, mahkota, kacamata), enam pahlawan super yang sebelumnya hanya ada di Mac, robot vacuum yang bisa dinaiki, dan zoomies (hewan tiba-tiba berlarian saat suasana tenang). Hewan juga lari ke samping saat kamu mengetik dan bersembunyi saat layar penuh, dan suara scroll serta celotehan volume bisa dimatikan. Mod ini juga memperbaiki hewan yang menghilang saat volume diubah.
 
-Halo, api, trail, dan kostum ada di tab **Extras** (ikon pita). Robot vacuum dan zoomies ada di tab **Cursor** (ikon kaki). Cara memasangnya sama dengan perintah di atas.
+Halo, api, trail, kostum, dan kekuatan super ada di tab **Extras** (ikon pita). Robot vacuum dan zoomies ada di tab **Cursor** (ikon kaki). Cara memasangnya sama dengan perintah di atas.
 
 ## Credits
 

@@ -120,19 +120,26 @@ sealed class Wake
     }
 }
 
-/// The layer right under the cat, for things that stay where they are while the cat moves on: its trail and the vacuum.
+/// The layer right under the cat, for things that stay where they are while the cat moves on: its trail, the vacuum and what a hero leaves behind.
 sealed class Floor : IDisposable
 {
     Layer win; bool shown; int w, h;
-    public readonly Wake wake = new Wake();
+    public readonly Wake wake = new Wake(); public readonly Powers powers = new Powers();
     public bool Busy => shown;
 
     /// `S`: pixels per point.
     public void Step(double dt, Follower f, Style s, double k, double S, double alpha, Layer cat)
     {
         wake.Step(dt, s, f.pos, k, f.speed);
+        double turn = f.anim.heading; powers.Step(dt, s, f.pos, k, f.anim.act, f.cue, new P2(f.pos.x + Math.Cos(turn) * 33 * k, f.pos.y + Math.Sin(turn) * 14 * k), default, alpha < 0.3);
+        var sparks = powers.Empty ? null : powers.Sparks(s, k);
         bool any = wake.Bounds(1000, out double l, out double r, out double b, out double t);
         if (f.vacuum.Seen) { var v = f.vacuum.pos; double m = 50 * k; l = any ? Math.Min(l, v.x - m) : v.x - m; r = any ? Math.Max(r, v.x + m) : v.x + m; b = any ? Math.Min(b, v.y - m) : v.y - m; t = any ? Math.Max(t, v.y + m) : v.y + m; any = true; }
+        if (sparks != null && sparks.Count > 0)
+        {   // Far behind a very fast cat nobody misses the last bit of it
+            if (!any) { l = b = 1e9; r = t = -1e9; } double x0 = l, x1 = r, y0 = b, y1 = t; Powers.Bounds(sparks, ref x0, ref x1, ref y0, ref y1); any = true;
+            l = Math.Min(l, Math.Max(x0, f.pos.x - 520)); r = Math.Max(r, Math.Min(x1, f.pos.x + 520)); b = Math.Min(b, Math.Max(y0, f.pos.y - 520)); t = Math.Max(t, Math.Min(y1, f.pos.y + 520)); if (r - l < 1 || t - b < 1) { r = Math.Max(r, l + 1); t = Math.Max(t, b + 1); }
+        }
         if (!any || alpha < 0.01) { if (shown) { win.Show(false); shown = false; } return; }
         if (win == null) win = new Layer(false);
         int left = (int)Math.Floor(l * S), top = (int)Math.Floor(-t * S), nw = (int)Math.Ceiling(r * S) - left + 1, nh = (int)Math.Ceiling(-b * S) - top + 1;
@@ -144,7 +151,8 @@ sealed class Floor : IDisposable
             Effects.Setup(g, h, (float)S, (float)(left / S), (float)(-(top + h) / S)); wake.Draw(g);
             if (f.vacuum.Seen) { g.TranslateTransform((float)f.vacuum.pos.x, (float)f.vacuum.pos.y); g.ScaleTransform((float)k, (float)k); Vacuum.Paint(g, f.vacuum.dir, f.vacuum.show, f.anim.time); }
         }
-        Native.GdiFlush(); win.Present(left, top, alpha);
+        Native.GdiFlush(); if (sparks != null) Powers.Paint(c.bits, w, h, sparks, (float)S, (float)(left / S), (float)(-(top + h) / S));
+        win.Present(left, top, alpha);
         if (!shown) { win.Show(true); win.Under(cat); shown = true; }
     }
     public void Under(Layer cat) { if (shown) win.Under(cat); }

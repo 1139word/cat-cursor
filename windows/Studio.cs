@@ -54,7 +54,7 @@ sealed class Studio : Window
   </Style>
 </ResourceDictionary>");
 
-    readonly Model model; readonly Animator anim = new Animator(); readonly Wake wake = new Wake(); Act act = Act.idle; bool bones, filling; int tab;
+    readonly Model model; readonly Animator anim = new Animator(); readonly Wake wake = new Wake(); readonly Powers powers = new Powers(); Act? cue; Act act = Act.idle; bool bones, filling; int tab;
     readonly Image stage = new Image { Stretch = Stretch.Fill }, badge = new Image { Width = 36, Height = 36, VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel side = new StackPanel { Margin = new Thickness(14) }, gallery = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 20, 14) };
     readonly ScrollViewer shelf = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }, panel = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -179,7 +179,7 @@ sealed class Studio : Window
         var d = new Microsoft.Win32.SaveFileDialog { FileName = "my-language.json", Filter = "JSON|*.json" }; if (d.ShowDialog(this) != true) return;
         Try(() => { System.IO.File.WriteAllText(d.FileName, Lang.Template()); System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + d.FileName + "\""); Tell(L("language.created")); });
     }
-    void Play(Act a) { act = a; Colours(); if (a == Act.play) anim.toys = Toys.Read(model.set.toy); anim.play(a, true); }
+    void Play(Act a) { act = a; Colours(); if (a == Act.play) anim.toys = Toys.Read(model.set.toy); anim.play(a, true); cue = a; }
     /// The chosen design colours the whole window.
     void Colours()
     {
@@ -199,7 +199,8 @@ sealed class Studio : Window
         // The preview runs on the spot, so the floor moves instead.
         double pace = act == Act.run ? 330 : act == Act.walk ? 90 : 0; var go = new P2(Math.Cos(anim.heading) * pace, Math.Sin(anim.heading) * 0.42 * pace); double soft = 1 - Math.Exp(-9 * dt);
         anim.wind.x += (go.x - anim.wind.x) * soft; anim.wind.y += (go.y - anim.wind.y) * soft; wake.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, go, new P2(-go.x, -go.y));
-        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones, wake.Empty ? (Action<System.Drawing.Graphics>)null : wake.Draw);
+        powers.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, act, cue, new P2(Rig.OriginX + Math.Cos(anim.heading) * 33, Rig.OriginY + Math.Sin(anim.heading) * 14), new P2(-go.x, -go.y)); cue = null;
+        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones, wake.Empty && powers.Empty ? (Action<System.Drawing.Graphics>)null : g => { wake.Draw(g); g.Flush(); Native.GdiFlush(); Powers.Paint(canvas.bits, canvas.w, canvas.h, powers.Sparks(model.Current, 1), (float)z, 0, 0); });
         Native.GdiFlush(); frame.WritePixels(new Int32Rect(0, 0, w, h), canvas.bits, w * h * 4, w * 4);
     }
 
@@ -259,7 +260,7 @@ sealed class Studio : Window
         var s = model.Current;
         bool pic = s.animal == Animal.picture; int open = pic && tab > 0 && tab < 4 ? 0 : tab; card.Background = Toy.B(Toy.Card(model));
         for (int i = 0; i < tabs.Length; i++) { var b = (Border)tabs[i].Content; b.Background = Toy.B(i == open ? Toy.Accent(model) : Toy.Card(model)); b.Child.InvalidateVisual(); tabs[i].Visibility = pic && i > 0 && i < 4 ? Visibility.Collapsed : Visibility.Visible; AutomationProperties.SetName(tabs[i], L(Names[i, 0])); AutomationProperties.SetItemStatus(tabs[i], i == open ? L("state.on") : ""); }
-        string need = open == 5 ? "cursor " + model.set.look : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none} {s.halo} {s.fireTail} {s.trail == Trail.none}";
+        string need = open == 5 ? "cursor " + model.set.look : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none} {s.halo} {s.fireTail} {s.trail == Trail.none} {s.hero == Power.none}";
         if (need != form)
         {
             string was = Keyboard.FocusedElement is FrameworkElement k && side.IsAncestorOf(k) ? AutomationProperties.GetName(k) : ""; form = need; side.Children.Clear(); updates.Clear();
@@ -362,12 +363,13 @@ sealed class Studio : Window
             if (s.accessory != Accessory.none) Tint(L("edit.itsColour"), x => x.accessoryColor, (x, v) => x.accessoryColor = v);
             Check(L("edit.halo"), () => model.Current.halo, v => model.Edit(x => x.halo = v)); if (s.halo) Tint(L("edit.itsColour"), x => x.haloColor, (x, v) => x.haloColor = v);
             Check(L("edit.fireTail"), () => model.Current.fireTail, v => model.Edit(x => x.fireTail = v)); if (s.fireTail) Tint(L("edit.itsColour"), x => x.fireColor, (x, v) => x.fireColor = v);
-            TrailTiles(); if (s.trail != Trail.none) Tint(L("edit.itsColour"), x => x.trailColor, (x, v) => x.trailColor = v);
+            Tiles(L("edit.trail"), "trail.", x => x.trail, (x, v) => x.trail = v, (k, x) => Wake.Picture(k, x.trailColor, 92), x => x.trailColor, Act.run); if (s.trail != Trail.none) Tint(L("edit.itsColour"), x => x.trailColor, (x, v) => x.trailColor = v);
+            Tiles(L("edit.power"), "power.", x => x.hero, (x, v) => x.hero = v, (k, x) => Powers.Picture(k, x.accent, x.accessoryColor, 92), x => x.accent + x.accessoryColor, Act.run); if (s.hero != Power.none) Tint(L("edit.powerColour"), x => x.accent, (x, v) => x.accent = v);
         }
         else
         {
             Slide(L("edit.edgeWidth"), "edge", 0, 2, x => x.outlineWidth, (x, v) => x.outlineWidth = (float)v); Tint(L("edit.edgeColour"), x => x.outline, (x, v) => x.outline = v);
-            Words(L("edit.says"), x => x.Says, (x, v) => { if (v != x.Says) x.word = v; }, 10); Tint(L("edit.hearts"), x => x.accent, (x, v) => x.accent = v);
+            Words(L("edit.says"), x => x.Says, (x, v) => { if (v != x.Says) x.word = v; }, 10); if (s.hero == Power.none) Tint(L("edit.hearts"), x => x.accent, (x, v) => x.accent = v);
         }
     }
     static string Last(string v) { var e = System.Globalization.StringInfo.GetTextElementEnumerator(v); string l = ""; while (e.MoveNext()) { var t = e.GetTextElement(); l = l.EndsWith("\u200D") || t == "\uFE0F" || t == "\u200D" || t.StartsWith("\u200D") ? l + t : t; } return l; }
@@ -398,17 +400,18 @@ sealed class Studio : Window
         Note(L("cursor.shortcut", "keys", "Ctrl + Alt + Shift + C"));
     }
 
-    void TrailTiles()
+    /// Pictures to choose from. `show` is played after a choice, so its effect is seen at once.
+    void Tiles<T>(string label, string prefix, Func<Style, T> get, Action<Style, T> put, Func<T, Style, System.Drawing.Bitmap> picture, Func<Style, string> colours, Act show)
     {
         var grid = new UniformGrid { Columns = 4 };
-        foreach (Trail k in Enum.GetValues(typeof(Trail)))
+        foreach (T k in Enum.GetValues(typeof(T)))
         {
-            string name = L("trail." + k), painted = null; var l = new TextBlock { Text = name, FontSize = 10.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap }; var im = new Image { Width = 46, Height = 46 }; var p = new StackPanel(); p.Children.Add(im); p.Children.Add(l);
-            var f = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(3, 4, 3, 5), Child = p }; var b = Bare(f, () => { model.Edit(x => x.trail = k); if (k != Trail.none) Play(Act.run); });     // show it at once
-            b.Tag = "tile"; b.Margin = new Thickness(0, 0, 6, 6); AutomationProperties.SetName(b, L("edit.trail") + ": " + name); grid.Children.Add(b);
-            updates.Add(s => { bool on = s.trail == k; f.Background = Toy.B(on ? Toy.Accent(model) : Toy.Tile(model)); l.Foreground = on ? Ink : Dark; l.FontWeight = on ? FontWeights.Bold : FontWeights.Normal; AutomationProperties.SetItemStatus(b, on ? L("state.on") : ""); if (painted != s.trailColor) { painted = s.trailColor; im.Source = Source(Wake.Picture(k, painted, 92)); } });
+            string name = L(prefix + k), painted = null; var l = new TextBlock { Text = name, FontSize = 10.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap }; var im = new Image { Width = 46, Height = 46 }; var p = new StackPanel(); p.Children.Add(im); p.Children.Add(l);
+            var f = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(3, 4, 3, 5), Child = p }; var b = Bare(f, () => { model.Edit(x => put(x, k)); if (!k.Equals(default(T))) Play(show); });
+            b.Tag = "tile"; b.Margin = new Thickness(0, 0, 6, 6); AutomationProperties.SetName(b, label + ": " + name); grid.Children.Add(b);
+            updates.Add(s => { bool on = get(s).Equals(k); f.Background = Toy.B(on ? Toy.Accent(model) : Toy.Tile(model)); l.Foreground = on ? Ink : Dark; l.FontWeight = on ? FontWeights.Bold : FontWeights.Normal; AutomationProperties.SetItemStatus(b, on ? L("state.on") : ""); if (painted != colours(s)) { painted = colours(s); im.Source = Source(picture(k, s)); } });
         }
-        Row(L("edit.trail"), grid); grid.Margin = new Thickness(0, 0, -6, 6);
+        Row(label, grid); grid.Margin = new Thickness(0, 0, -6, 6);
     }
 
     void ToyTiles()
