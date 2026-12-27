@@ -35,6 +35,15 @@ sealed class Follower
     public P2 speed;                    // of the cat over the screen, points per second
     public bool allowZoomies, zooming;  // now and then it runs for the fun of it
     double zoomAt = 9, zoomFrom, zoomUntil, angle, way, wide; bool laps = true; P2 dash;
+    /// While you type it runs off to one side, and trots back afterwards. The idea is from Kattention's pull request.
+    public bool fleeing; bool homing; double homeFor; P2 refuge;
+    public void Flee()
+    {
+        if (fleeing) return; double k = size * shrink, far = 260 * k; int side = random(0, 1) < 0.5 ? -1 : 1;
+        if (room is var (l, r, _, _) && (pos.x + side * far < l || pos.x + side * far > r)) side = -side;
+        fleeing = true; homing = false; refuge = new P2(pos.x + side * far, pos.y); homeFor = 0;
+    }
+    public void Return() { if (fleeing) { fleeing = false; homing = true; homeFor = 0; } }
     public Follower() { anim.driven = true; }
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
 
@@ -88,7 +97,7 @@ sealed class Follower
             else { angle += 4.1 * dt; dash = new P2(m.p.x + way * Math.Sin(angle) * r * 185, m.p.y + Math.Sin(angle * 2) * r * 72); }
             if (room is var (rl, rr, rb, rt)) dash = new P2(Math.Max(Math.Min(rl + 40 * k, m.p.x), Math.Min(Math.Max(rr - 40 * k, m.p.x), dash.x)), Math.Max(Math.Min(rb + 20 * k, m.p.y), Math.Min(Math.Max(rt - 110 * k, m.p.y), dash.y)));
         }
-        anim.joy |= zooming; var aim = zooming ? dash : m.p;
+        anim.joy |= zooming; var aim = fleeing ? refuge : zooming ? dash : m.p;
 
         // Where to look and stand: paws just behind the pointer.
         P2 to = new P2(aim.x - pos.x, aim.y - pos.y); double dist = hypot(to.x, to.y);
@@ -102,6 +111,8 @@ sealed class Follower
         // Settle facing the viewer, so the body never hides what the pointer is on for long.
         else if (idle > 0.35 && !m.left && act != Act.fall && act != Act.purr) wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
         bool locked = (act == Act.fall || act == Act.purr) && !anim.finished;
+        // On the way out and back it looks where it runs, whatever the pointer does meanwhile.
+        if ((fleeing || homing) && dist > 45 * k) wanted = (float)Math.Atan2(to.y / 0.62, to.x);
         if (carried) { wanted = anim.heading; anim.turnRate = 0; }
         else if (!locked)
         {
@@ -123,6 +134,11 @@ sealed class Follower
         {
             double f = (1 - Math.Exp(-(m.left ? 22.0 : 11.0) * dt)) * pullIn;
             if (vacuum.Leaping && err < 260 * k) f *= 0.15 + 0.6 * vacuum.Landed;       // near: a jump down that you can see. Far: just run
+            if (fleeing || homing)
+            {   // A run you can see, not a jump: it sets off gently, goes faster the farther it has to go, and always catches up.
+                homeFor += dt; double top = (fleeing ? 340 : 240 + 0.6 * err / k + 500 * homeFor * homeFor) * smooth((float)(homeFor / 0.3)) * k * dt;
+                if (homing && err < 30 * k) homing = false; else f = Math.Min(f, top / Math.Max(err, 1e-6));
+            }
             pos.x += ex * f; pos.y += ey * f; speed = err * f / dt;
         }
         double unit = speed / k;        // rig units per second
