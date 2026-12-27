@@ -24,7 +24,7 @@ A mod of [Cat Cursor by brocketdesign](https://github.com/brocketdesign/cat-curs
 | **Quieter if you like** | Turn off the scrolling sound, or the talking when the volume changes. The ideas come from [boyan0707](https://github.com/brocketdesign/cat-cursor/pull/4) and [Ruslan Fedorov](https://github.com/brocketdesign/cat-cursor/pull/26) |
 | **Steadier** | The cat keeps moving when Windows is slow to answer. The idea comes from [NeGitNeGel](https://github.com/brocketdesign/cat-cursor/pull/33) |
 | **Soft light and shadow** | Coats, costumes and eyes have some depth now. One switch brings the flat sticker look back |
-| **Real ears** | The inside of a cat's or fox's ear now narrows as the head turns, and every animal flicks an ear now and then or turns one to listen |
+| **Real ears** | The inside of a cat's, fox's or bunny's ear now narrows as the head turns, and every animal flicks an ear now and then or turns one to listen |
 | **Hides from recordings** | Off at first. The cat stays on your screen but not in screenshots and recordings, and it can still show up while you are in a call |
 | **Volume key fix** | With **Step aside while I type** on, the cat no longer disappears when you change the volume |
 
