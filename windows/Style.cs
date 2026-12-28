@@ -7,7 +7,7 @@ using System.Reflection;
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
 enum Animal { cat, fox, bunny, bear, dog, picture }
 enum Pattern { solid, tabby, tuxedo, patches, points, spots, suit, hood }
-enum Accessory { none, collar, bow, santa, cape, wizard, crown, glasses, specs, scarf, backpack, wings, fairy, goggles, hearts, monocle, sunhat, ring, surfboard }
+enum Accessory { none, collar, bow, santa, cape, wizard, crown, glasses, specs, scarf, backpack, wings, fairy, goggles, hearts, monocle, sunhat, ring, surfboard, antlers, rednose, garland, gift }
 /// Where something is worn. One thing in each place, so a hat, glasses, a scarf and a cape can be worn together.
 enum Slot { head, face, neck, back }
 
@@ -38,17 +38,17 @@ sealed class Style
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels => Enum.GetNames(typeof(Pattern)).Select(n => Lang.L("pattern." + n)).ToArray();
     public static readonly Accessory[][] Places = {
-        new[] { Accessory.none, Accessory.santa, Accessory.wizard, Accessory.crown, Accessory.sunhat },
-        new[] { Accessory.none, Accessory.glasses, Accessory.specs, Accessory.goggles, Accessory.hearts, Accessory.monocle },
-        new[] { Accessory.none, Accessory.collar, Accessory.bow, Accessory.scarf, Accessory.ring },
-        new[] { Accessory.none, Accessory.cape, Accessory.backpack, Accessory.wings, Accessory.fairy, Accessory.surfboard } };
+        new[] { Accessory.none, Accessory.santa, Accessory.wizard, Accessory.crown, Accessory.sunhat, Accessory.antlers },
+        new[] { Accessory.none, Accessory.glasses, Accessory.specs, Accessory.goggles, Accessory.hearts, Accessory.monocle, Accessory.rednose },
+        new[] { Accessory.none, Accessory.collar, Accessory.bow, Accessory.scarf, Accessory.ring, Accessory.garland },
+        new[] { Accessory.none, Accessory.cape, Accessory.backpack, Accessory.wings, Accessory.fairy, Accessory.surfboard, Accessory.gift } };
     public static Slot PlaceOf(Accessory a) => (Slot)Math.Max(0, Array.FindIndex(Places, p => Array.IndexOf(p, a) > 0));
     public Accessory On(Slot p) => p == Slot.head ? headWear : p == Slot.face ? faceWear : p == Slot.neck ? neckWear : backWear;
     public string ColourOf(Slot p) => p == Slot.head ? headColor : p == Slot.face ? faceColor : p == Slot.neck ? neckColor : accessoryColor;
     public void Colour(Slot p, string v) { if (p == Slot.head) headColor = v; else if (p == Slot.face) faceColor = v; else if (p == Slot.neck) neckColor = v; else accessoryColor = v; }
     /// The colour a costume starts with. A colour somebody picked is kept when they try on something else.
     /// The colour a thing comes in.
-    public static string Usual(Accessory a) => a == Accessory.wizard ? "5B3FA8" : a == Accessory.sunhat ? "E8C57A" : a == Accessory.ring ? "E8453C" : a == Accessory.surfboard ? "22B3A6" : a == Accessory.crown ? "F3C232" : a == Accessory.glasses ? "2D7BE5" : a == Accessory.specs ? "6B4226" : a == Accessory.scarf ? "2F9E6E" : a == Accessory.backpack ? "3E8EDE" : a == Accessory.wings ? "F4F1FF" : a == Accessory.fairy ? "C4B0FF" : a == Accessory.goggles ? "17A2B8" : a == Accessory.hearts ? "E8467C" : a == Accessory.monocle ? "D9A62E" : "D8392F";
+    public static string Usual(Accessory a) => a == Accessory.antlers ? "9A6A3A" : a == Accessory.rednose ? "E5322D" : a == Accessory.garland ? "2F7D4A" : a == Accessory.gift ? "C8302B" : a == Accessory.wizard ? "5B3FA8" : a == Accessory.sunhat ? "E8C57A" : a == Accessory.ring ? "E8453C" : a == Accessory.surfboard ? "22B3A6" : a == Accessory.crown ? "F3C232" : a == Accessory.glasses ? "2D7BE5" : a == Accessory.specs ? "6B4226" : a == Accessory.scarf ? "2F9E6E" : a == Accessory.backpack ? "3E8EDE" : a == Accessory.wings ? "F4F1FF" : a == Accessory.fairy ? "C4B0FF" : a == Accessory.goggles ? "17A2B8" : a == Accessory.hearts ? "E8467C" : a == Accessory.monocle ? "D9A62E" : "D8392F";
     public void Wear(Accessory a) { if (a != Accessory.none) Wear(PlaceOf(a), a); }
     public void Wear(Slot p, Accessory a)
     {

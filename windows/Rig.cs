@@ -28,6 +28,7 @@ sealed class RigFrame
     public Uniforms u;
     public V2 head, earTop, paw;
     public List<V2[]> bones = new List<V2[]>();
+    public List<V3> soles = new List<V3>(4);      // under each paw: the point on the ground, and how high the paw is
     public float[] tailR;       // how thick the tail is at each of those points
     public V2[] halo, tail; public bool tailBehind;     // the ring above the head; the tail from its base to its tip, and whether its flames go behind the cat
 }
@@ -70,7 +71,7 @@ sealed class Rig
         o.prims.Add(new Prim { a = new V4(Proj(wa), ra), b = new V4(Proj(wb), rb), sh = new V4(ga.x, ga.y, gb.x, gb.y), up = new V4(ViewDir(up ?? new V3(0, 0, 1)), k), info = new V4((float)part, t0, t1, part == Part.acc ? (float)wearing : side) });
     }
     // Kinds of Part.acc, told to the shader in place of the length along the bone.
-    const float Striped = -10, Board = -4, Cloth = -3, Dark = -1, Light = 2, Veil = 4, Glass = 6;      // Cloth is shaded as one sheet, facing `up`
+    const float Striped = -10, Board = -4, Cloth = -3, Dark = -1, Light = 2, Veil = 4, Glass = 6, Gold = -9.7f, Berry = -9.5f, Leaf = -9.3f, Deep = -9.45f;      // Cloth is shaded as one sheet, facing `up`
     /// The hollow of a cat's or fox's ear: a flat triangle of its own, so that it turns and narrows with the head.
     void Hollow(V3 a, V3 b, V3 c, V3 open, float side)
     {
@@ -93,6 +94,7 @@ sealed class Rig
         Add(knee, 6.7f, paw, 6, front ? Part.forelow : Part.hindlow, 4, t0: 0.5f);
         Add(paw, 6.2f, foot, 6, Part.paw, 2);
         o.bones.Add(new[] { Flat(root), Flat(knee), Flat(paw), Flat(foot) });
+        var w = World(V3.Mix(paw, foot, 0.5f)); var under = Proj(new V3(w.x, w.y, 0)); o.soles.Add(new V3(under.x, under.y, w.z));
     }
 
     public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float gust = 0) => new Rig(pose, heading).Run(s, eyes, spinner, time, shadow, gust);
@@ -207,6 +209,39 @@ sealed class Rig
                 Add(c + fw * 2, 2.6f, c + fw * 2, 2.5f, Part.white, 0);
             }
         }
+        else if (s.neckWear == Accessory.garland)
+        {   // A Christmas wreath: leaves laid round the neck, with poinsettias
+            V3 n = V3.Mix(pose.chest, pose.head, 0.36f), f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit, y = new V3(0, 1, 0);
+            float r = 13.8f * max(s.chub, hs);
+            V3 Out(float a) => fw * (cos(a) * 0.92f) + y * sin(a);
+            V3 At(float a) => n + Out(a) * r;
+            for (int i = 0; i < 12; i++) Add(At(i / 12f * 2 * PI), 3, At((i + 1) / 12f * 2 * PI), 3, Part.acc, 0, t0: Dark, t1: Dark);
+            for (int i = 0; i < 18; i++)
+            {   // pointed leaves, turned outwards and inwards, up and down in turn
+                float a = i / 18f * 2 * PI, turn = i % 2 == 0 ? 1 : -1; V3 root = At(a), tip = At(a + 0.5f) + Out(a) * (turn > 0 ? 4.8f : -0.5f) + f * (turn * 2.8f);
+                float shade = i % 3 == 0 ? Light : 0;
+                Add(root + Out(a) * 0.8f, 3.4f, tip, 0.5f, Part.acc, 0, t0: shade, t1: shade);
+            }
+            // A poinsettia: broad red leaves with a pointed end, in two layers, round a knot of small yellow buds
+            void Flower(float a, float size, bool full)
+            {
+                V3 face = (Out(a) + fw * 0.5f + f * 0.45f).Unit, across = V3.Cross(f, face).Unit, rise = V3.Cross(face, across).Unit, c = At(a) + face * 4.2f;
+                void Petal(float t, float len, float wide, float lift, float kind)
+                {
+                    V3 way = across * cos(t) + rise * sin(t), from = c + face * lift, mid = from + way * (len * 0.55f), tip = from + way * len - face * 0.8f;
+                    Add(from, 0.8f * size, mid, wide, Part.acc, 0, t0: kind, t1: kind); Add(mid, wide, tip, 0.35f, Part.acc, 0, t0: kind, t1: kind);
+                }
+                if (full) foreach (float t in new[] { 0.55f, 3.7f }) Petal(t, 13.5f * size, 3.2f * size, -1.6f, Leaf);
+                for (int i = 0; i < 6; i++) Petal(i / 6f * 2 * PI, 11 * size, 2.7f * size, i % 2 * 0.7f, i % 2 == 0 ? Deep : Berry);
+                if (full) for (int i = 0; i < 5; i++) Petal(i / 5f * 2 * PI + 0.55f, 6.8f * size, 2 * size, 2.4f, i % 2 == 0 ? Berry : Deep);
+                for (int i = 0; i < (full ? 5 : 1); i++)
+                {
+                    float t = i * 1.26f; V3 bud = c + face * 4.2f * size + (across * cos(t) + rise * sin(t)) * (i == 0 ? 0 : 1.7f * size);
+                    Add(bud, 1.15f * size, bud, 1.15f * size, Part.acc, 0, t0: Gold, t1: Gold);
+                }
+            }
+            Flower(0, 1, true); Flower(1.45f, 0.72f, false); Flower(-1.45f, 0.72f, false);
+        }
         else if (s.neckWear == Accessory.scarf)
         {   // A thick wrap, and two ends that hang down and stream behind when it runs.
             V3 n = V3.Mix(pose.chest, pose.head, 0.4f), f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit, rear = (pose.hip - pose.chest).Unit;
@@ -229,13 +264,37 @@ sealed class Rig
             for (int i = 0; i < 16; i++) Add(At(i), 5.6f, At(i + 1), 5.6f, Part.acc, 0, t0: Striped - i * 0.5f, t1: Striped - (i + 1) * 0.5f);
         }
         wearing = Slot.head;
+        if (s.faceWear == Accessory.rednose)
+        {   // A glowing red nose, over the real one
+            wearing = Slot.face;
+            float out_ = s.animal == Animal.fox ? 26.5f : s.animal == Animal.dog ? 26.5f : s.animal == Animal.bear ? 22 : 18.8f;
+            V3 at = H(out_, 0, -4.8f); Add(at, 4.2f, at, 4.2f, Part.acc, 0);
+            V3 glint = H(out_ + 2.6f, -1.6f, -3); Add(glint, 1.2f, glint, 1.2f, Part.white, 0);
+            wearing = Slot.head;
+        }
         if (s.headWear == Accessory.santa)
-        {
-            float tilt = sin(time * 2) * 2; var prev = H(1, 12.5f, 14.5f);
-            for (int i = 1; i <= 10; i++) { float a = i / 10f * 2 * PI; var q = H(1 + 10 * -sin(a), 12.5f * cos(a), 14.5f); Add(prev, 3.6f, q, 3.6f, Part.white, 0); prev = q; }
-            Add(H(0, 0, 17), 11.5f, H(-5, 4, 33), 5.5f, Part.acc, 0);
-            Add(H(-5, 4, 33), 5.5f, H(-12, 14 + tilt, 34), 2.6f, Part.acc, 1);
-            Add(H(-13, 18 + tilt, 30), 4.8f, H(-13, 18 + tilt, 30.1f), 4.8f, Part.white, 0);
+        {   // A fluffy band, a soft point that folds over to one side, a bobble and a sprig of holly
+            float tilt = sin(time * 2) * 2; var prev = H(1, 12.8f, 14.5f);
+            for (int i = 1; i <= 16; i++) { float a = i / 16f * 2 * PI; var q = H(1 + 10.3f * -sin(a), 12.8f * cos(a), 14.5f); float puff = i % 2 == 0 ? 4.4f : 3.4f; Add(prev, puff, q, 7.8f - puff, Part.white, 0); prev = q; }
+            V3 p0 = H(0.5f, 0, 15.5f), p1 = H(-2, 0, 36), p2 = H(-10, 9 + tilt * 0.5f, 40), p3 = H(-12, 18 + tilt, 28);
+            V3 Bend(float k) { float m = 1 - k; return p0 * (m * m * m) + p1 * (3 * m * m * k) + p2 * (3 * m * k * k) + p3 * (k * k * k); }
+            float Fat(float k) => 2.6f + 9.4f * (float)Math.Pow(1 - k, 1.25);
+            for (int i = 0; i < 18; i++) { float k = i / 18f, m = (i + 1) / 18f; Add(Bend(k), Fat(k), Bend(m), Fat(m), Part.acc, 3); }
+            V3 bob = H(-12.5f, 19.5f + tilt, 25.5f);
+            Add(bob, 4.6f, bob, 4.6f, Part.white, 0);
+            foreach (var d in new[] { new V3(3, 0, 1), new V3(-3, 0, 1), new V3(0, 3, 0), new V3(0, -3, 1), new V3(1, 1, 3), new V3(0, 1, -3) }) Add(bob + d, 2.6f, bob + d, 2.6f, Part.white, 0);
+            Add(H(11.5f, 6, 16), 2.6f, H(12, 0.5f, 19.5f), 0.7f, Part.acc, 0, t0: Leaf, t1: Leaf); Add(H(11, 7.5f, 16), 2.6f, H(9.5f, 11, 22), 0.7f, Part.acc, 0, t0: Leaf, t1: Leaf);
+            foreach (var at in new[] { H(14, 6, 15.5f), H(13.2f, 8.6f, 14), H(13, 8.4f, 17) }) Add(at, 1.8f, at, 1.8f, Part.acc, 0, t0: Berry, t1: Berry);
+        }
+        else if (s.headWear == Accessory.antlers)
+        {   // Reindeer antlers, between the ears
+            foreach (float y in new[] { 1f, -1f })
+            {
+                V3 root = H(-1, y * 6, 14), fork = H(-4, y * 11, 25), tip = H(-2, y * 12.5f, 36);
+                Add(root, 3.2f, fork, 2.7f, Part.acc, 1); Add(fork, 2.7f, tip, 1.6f, Part.acc, 1);
+                Add(fork, 2.4f, H(-10, y * 19, 31), 1.5f, Part.acc, 1); Add(V3.Mix(fork, tip, 0.45f), 2, H(5, y * 14, 34), 1.4f, Part.acc, 1);
+                Add(tip, 1.8f, tip, 1.8f, Part.acc, 0, t0: Light, t1: Light);
+            }
         }
         else if (s.headWear == Accessory.wizard)
         {   // A wide brim, and a tall point that has given up halfway
@@ -428,6 +487,40 @@ sealed class Rig
             }
         }
 
+        else if (s.backWear == Accessory.gift)
+        {   // A parcel strapped to the back: flat sides, a golden ribbon and a bow
+            V3 along = (pose.chest - pose.hip).Unit, side = V3.Cross(along, dorsal).Unit, up = V3.Cross(side, along).Unit;
+            if (up.x * dorsal.x + up.y * dorsal.y + up.z * dorsal.z < 0) up = up * -1;
+            const float hl = 12, hw = 12.5f, hh = 9;
+            V3 c = V3.Mix(pose.hip, pose.chest, 0.4f) + up * (max(hr, cr) + hh - 1);
+            V3 reach = c + along * hl + up * hh - pose.head; float near_ = R + 6;          // back away from the head if it comes close
+            if (reach.Length < near_) c = c - along * min(16, near_ - reach.Length);
+            void Side(V3 n, V3 a, V3 b, float out_, float ha, float hb)
+            {
+                if (ViewDir(n).z < -0.05f) return;                                      // the far sides are never seen
+                const float g = 2.3f; int rows = (int)Math.Ceiling((hb - g) * 2 / 2.9f);
+                V3 m = c + n * (out_ - g);
+                for (int i = 0; i <= rows; i++) { float v = -(hb - g) + (hb - g) * 2 * i / rows; Add(m + a * -(ha - g) + b * v, g, m + a * (ha - g) + b * v, g, Part.acc, 0, n, Board, Board); }
+                V3 top = c + n * (out_ - 0.6f);
+                Add(top + b * -(hb - 1.6f), 1.9f, top + b * (hb - 1.6f), 1.9f, Part.acc, 0, t0: Gold, t1: Gold);
+            }
+            Side(up, side, along, hh, hw, hl); Side(up, along, side, hh + 0.1f, hl, hw);
+            Side(side, along, up, hw, hl, hh); Side(side * -1, along, up, hw, hl, hh);
+            Side(along, side, up, hl, hw, hh); Side(along * -1, side, up, hl, hw, hh);
+            V3 knot = c + up * (hh + 1.5f);
+            foreach (float y in new[] { 1f, -1f })
+            {
+                V3 a = knot + side * (y * 9) + up * 7, b = knot + side * (y * 10) + up * 0.5f;
+                Add(knot, 1.9f, a, 2.1f, Part.acc, 0, t0: Gold, t1: Gold); Add(a, 2.1f, b, 2.1f, Part.acc, 0, t0: Gold, t1: Gold); Add(b, 2.1f, knot, 1.9f, Part.acc, 0, t0: Gold, t1: Gold);
+            }
+            Add(knot, 3, knot, 3, Part.acc, 0, t0: Gold, t1: Gold);
+            foreach (float at in new[] { 0.62f, 0.22f })
+            {
+                V3 m = V3.Mix(pose.hip, pose.chest, at); float r = V(hr, cr, at) + 0.6f;
+                V3 Band(float a) => m + up * (r * cos(a)) + side * (r * sin(a));
+                for (int i = 0; i < 12; i++) Add(Band(i / 12f * 2 * PI), 1.2f, Band((i + 1) / 12f * 2 * PI), 1.2f, Part.acc, 0, t0: Dark, t1: Dark);
+            }
+        }
         else if (s.backWear == Accessory.surfboard)
         {   // strapped across the back, its middle over the middle of the back
             V3 along = (pose.chest - pose.hip).Unit, Y = new V3(0, 1, 0), waist = V3.Mix(pose.hip, pose.chest, 0.5f);

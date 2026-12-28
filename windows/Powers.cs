@@ -10,7 +10,7 @@ enum Power { none, lightning, fire, ice, quake, shadow, stars }
 
 /// One glowing or solid thing: a line between two points with a radius at each end.
 struct Spark { public float ax, ay, bx, by, r, g, b, a, ra, rb, turn; public Glow kind; }
-enum Glow { bolt, flame, flake, star, ring, smoke, rock, core }
+enum Glow { bolt, flame, flake, star, ring, smoke, rock, core, drift, print }
 
 /// What a hero leaves behind: lightning, flames, snow, stones, smoke or stars. Works in points, y up. The same as Powers.swift on the Mac.
 sealed class Powers
@@ -214,6 +214,21 @@ sealed class Powers
                                     float a1 = gx - 0.25f, a2 = gy - 0.1f, b1 = gx + 0.32f, b2 = gy - 0.08f, c2 = gy + 0.28f, q = (a1 * a1 + a2 * a2) * 1.929f, q2 = (b1 * b1 + b2 * b2) * 2.601f, q3 = (gx * gx + c2 * c2) * 2.2957f;
                                     if (q2 < q) q = q2; if (q3 < q) q = q3; if (q >= 1) continue; if (q < 0.3025f) { al = 1; break; }
                                     q = (1 - (float)Math.Sqrt(q)) * 2.2222f; al = q * q * (3 - 2 * q); break;
+                                }
+                                case Glow.drift:        // a low heap of snow with an uneven edge, lit from above
+                                {
+                                    float ex = qx, ey = qy / 0.6f, an = (float)Math.Atan2(ey, ex), edge = 1 + 0.13f * sin(an * 3 + s.turn) + 0.08f * sin(an * 5 + s.turn * 2), d = hypot(ex, ey) - edge;
+                                    al = Step(0.16f, -0.12f, d); if (al <= 0) continue; float rim = Step(-0.34f, 0.02f, d), shade = clamp01(0.35f - ey * 0.55f);
+                                    R = 0.99f + (0.83f - 0.99f) * shade; G = 1 + (0.89f - 1) * shade; B = 1 + (0.97f - 1) * shade;
+                                    R += (0.57f - R) * rim; G += (0.71f - G) * rim; B += (0.87f - B) * rim; break;
+                                }
+                                case Glow.print:        // a pad and four toes pressed into the snow, pointing the way it went
+                                {
+                                    float ex = qx, ey = qy / 0.62f, pu = ex * cs + ey * sn, v = -ex * sn + ey * cs, d = hypot((pu + 0.3f) / 0.9f, v) - 0.52f;
+                                    d = min(d, hypot(pu - 0.3f, v - 0.64f) - 0.23f); d = min(d, hypot(pu - 0.62f, v - 0.23f) - 0.23f);
+                                    d = min(d, hypot(pu - 0.62f, v + 0.23f) - 0.23f); d = min(d, hypot(pu - 0.3f, v + 0.64f) - 0.23f);
+                                    al = Cover(d / (e * 1.3f)); if (al <= 0) continue; float deep = Step(-0.4f, 0.5f, qy);        // darker under the far wall of the dent
+                                    R = 0.66f - 0.24f * deep; G = 0.79f - 0.20f * deep; B = 0.94f - 0.12f * deep; break;
                                 }
                                 default:                // a stone with a light edge
                                 {

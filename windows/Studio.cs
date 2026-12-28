@@ -208,10 +208,10 @@ sealed class Studio : Window
         if (canvas == null || canvas.w != w) { canvas?.Dispose(); canvas = new Surface(w, h); frame = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null); stage.Source = frame; }
         // The preview runs on the spot, so the floor moves instead.
         double pace = act == Act.run ? 330 : act == Act.walk ? 90 : 0; var go = new P2(Math.Cos(anim.heading) * pace, Math.Sin(anim.heading) * 0.42 * pace); double soft = 1 - Math.Exp(-9 * dt);
-        anim.wind.x += (go.x - anim.wind.x) * soft; anim.wind.y += (go.y - anim.wind.y) * soft; wake.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, go, new P2(-go.x, -go.y));
+        anim.wind.x += (go.x - anim.wind.x) * soft; anim.wind.y += (go.y - anim.wind.y) * soft; wake.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, go, new P2(-go.x, -go.y), anim.soles);
         powers.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, act, cue, new P2(Rig.OriginX + Math.Cos(anim.heading) * 33, Rig.OriginY + Math.Sin(anim.heading) * 14), new P2(-go.x, -go.y)); cue = null;
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones, wake.Empty && powers.Empty ? (Action<System.Drawing.Graphics>)null : g => { wake.Draw(g); g.Flush(); Native.GdiFlush(); Powers.Paint(canvas.bits, canvas.w, canvas.h, powers.Sparks(model.Current, 1), (float)z, 0, 0); });
+        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones, wake.Empty && powers.Empty ? (Action<System.Drawing.Graphics>)null : g => { wake.Draw(g); g.Flush(); Native.GdiFlush(); var snow = wake.Snow(); if (snow != null) Powers.Paint(canvas.bits, canvas.w, canvas.h, snow, (float)z, 0, 0); Powers.Paint(canvas.bits, canvas.w, canvas.h, powers.Sparks(model.Current, 1), (float)z, 0, 0); });
         Native.GdiFlush(); frame.WritePixels(new Int32Rect(0, 0, w, h), canvas.bits, w * h * 4, w * 4);
         double full = watch.Elapsed.TotalMilliseconds / (small * small);       // what it would have taken at full size
         cost = cost == 0 ? full : cost + (Math.Min(full, 60) - cost) * 0.05;   // averaged, so one hiccup changes nothing
@@ -422,7 +422,7 @@ sealed class Studio : Window
             }
             Check(L("edit.halo"), () => model.Current.halo, v => model.Edit(x => x.halo = v)); if (s.halo) Tint(L("edit.itsColour"), x => x.haloColor, (x, v) => x.haloColor = v);
             Check(L("edit.fireTail"), () => model.Current.fireTail, v => model.Edit(x => x.fireTail = v)); if (s.fireTail) Tint(L("edit.itsColour"), x => x.fireColor, (x, v) => x.fireColor = v);
-            Tiles(L("edit.trail"), "trail.", x => x.trail, (x, v) => x.trail = v, (k, x) => Wake.Picture(k, x.trailColor, 92), x => x.trailColor, Act.run); if (s.trail != Trail.none) Tint(L("edit.itsColour"), x => x.trailColor, (x, v) => x.trailColor = v);
+            Tiles(L("edit.trail"), "trail.", x => x.trail, (x, v) => x.trail = v, (k, x) => Wake.Picture(k, x.trailColor, 92), x => x.trailColor, Act.run); if (s.trail != Trail.none && s.trail != Trail.snow) Tint(L("edit.itsColour"), x => x.trailColor, (x, v) => x.trailColor = v);
             Tiles(L("edit.power"), "power.", x => x.hero, (x, v) => x.hero = v, (k, x) => Powers.Picture(k, x.accent, x.accessoryColor, 92), x => x.accent + x.accessoryColor, Act.run); if (s.hero != Power.none) Tint(L("edit.powerColour"), x => x.accent, (x, v) => x.accent = v);
         }
         else

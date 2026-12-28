@@ -7,20 +7,26 @@ using System.Linq;
 using static M;
 
 /// What the character leaves behind while it runs.
-enum Trail { none, stars, ribbon, paws }
+enum Trail { none, stars, ribbon, paws, snow }
 
 /// Everything of a trail that is still visible. Works in points, y up.
 sealed class Wake
 {
     sealed class Bit { public P2 p; public double vx, vy, age, life; public float r, turn, spin; public bool light; }
     readonly List<Bit> bits = new List<Bit>(); readonly List<(P2 p, double t)> path = new List<(P2, double)>();
+    // Snow: a small patch wherever a paw comes down, and the print left in it when the paw moves on.
+    sealed class Print { public P2 p; public double age; public float turn, seed; }
+    const double Melt = 1.9;
+    readonly List<Print> prints = new List<Print>(); readonly Print[] under = new Print[4];
+    const double Stride = 30;       // the widest gap between prints while running, in rig units
+    double gap;                     // how far it has gone since the last print
     Trail kind; string colour = "FFD23F"; double clock, owed, unit = 1; bool left;
     const double Fresh = 0.42;      // how long the ribbon is, in seconds
-    public bool Empty => bits.Count == 0 && path.Count < 2;
-    public void Clear() { bits.Clear(); path.Clear(); owed = 0; }
+    public bool Empty => bits.Count == 0 && path.Count < 2 && prints.Count == 0;
+    public void Clear() { bits.Clear(); path.Clear(); prints.Clear(); Array.Clear(under, 0, 4); owed = gap = 0; }
 
     /// `feet`: where the cat stands. `move`: its speed. `drift` carries everything along, for the preview, where the cat runs on the spot. `k`: points per rig unit.
-    public void Step(double dt, Style s, P2 feet, double k, P2 move, P2 drift = default)
+    public void Step(double dt, Style s, P2 feet, double k, P2 move, P2 drift = default, List<V3> soles = null)
     {
         var now = s.animal == Animal.picture ? Trail.none : s.trail; if (now != kind) { Clear(); kind = now; }
         clock += dt; unit = k; colour = s.trailColor;
@@ -28,10 +34,13 @@ sealed class Wake
         bits.RemoveAll(b => b.age > b.life);
         for (int i = 0; i < path.Count; i++) path[i] = (new P2(path[i].p.x + drift.x * dt, path[i].p.y + drift.y * dt), path[i].t);
         path.RemoveAll(q => clock - q.t > Fresh);
+        foreach (var q in prints) { q.age += dt; q.p.x += drift.x * dt; q.p.y += drift.y * dt; }
+        prints.RemoveAll(q => q.age > Melt);
         double speed = hypot(move.x, move.y) / k, went = speed * dt;
         if (kind == Trail.none) return;
         if (went > 700) { Clear(); return; }                        // jumped to another screen
         if (kind == Trail.ribbon) { if (speed > 45 || path.Count > 0 && speed > 12) path.Add((new P2(feet.x, feet.y + 25 * k), clock)); return; }
+        if (kind == Trail.snow) { Tread(dt, feet, k, move, speed, soles); return; }
         if (speed < 70) return;
         owed += went / (kind == Trail.paws ? 19 : 8.5);
         while (owed >= 1)
@@ -46,12 +55,52 @@ sealed class Wake
         }
     }
 
+    void Tread(double dt, P2 feet, double k, P2 move, double speed, List<V3> soles)
+    {
+        if (soles == null) return;
+        int before = prints.Count; double went = gap;
+        for (int i = 0; i < 4 && i < soles.Count; i++)
+        {
+            var s = soles[i]; var at = new P2(feet.x + (s.x - Rig.OriginX) * k, feet.y + (s.y - Rig.OriginY) * k);
+            if (s.z > 8.5f) { under[i] = null; continue; }          // in the air
+            if (speed < 25 || under[i] != null && hypot(at.x - under[i].p.x, at.y - under[i].p.y) < 20 * k) continue;
+            var near = prints.FindLast(q => q.age < 0.6 && hypot(at.x - q.p.x, (at.y - q.p.y) * 1.7) < 15 * k); if (near != null) { under[i] = near; continue; }     // a hind paw lands where the fore paw was
+            under[i] = new Print { p = at, turn = (float)Math.Atan2(move.y, move.x), seed = (float)random(0, 6.28) }; prints.Add(under[i]);
+            if (speed > 170) for (int n = 0; n < 2; n++)            // running throws a little of it up
+                bits.Add(new Bit { p = new P2(at.x + random(-6, 6) * k, at.y + random(2, 8) * k), vx = random(-35, 35) * k, vy = random(15, 55) * k, life = random(0.35, 0.65), r = (float)random(2.2, 4), turn = (float)random(0, 3), spin = (float)random(-3, 3) });
+        }
+        // A running paw comes down so seldom for the ground it covers that the line of prints would break. Fill it in.
+        if (speed <= 170) { gap = 0; return; }
+        if (prints.Count > before) { gap = 0; return; }
+        double far = hypot(move.x, move.y); P2 way = new P2(move.x / far, move.y / far);
+        gap = went + far * dt;
+        while (gap >= Stride * k)
+        {
+            gap -= Stride * k; left = !left; double side = (left ? 7 : -7) * k;
+            prints.Add(new Print { p = new P2(feet.x - way.x * gap - way.y * side, feet.y - way.y * gap + way.x * side * 0.55), turn = (float)Math.Atan2(move.y, move.x), seed = (float)random(0, 6.28) });
+        }
+    }
+
+    /// The snow itself, for the painter that also draws the powers.
+    public List<Spark> Snow()
+    {
+        if (kind != Trail.snow) return null; var l = new List<Spark>(); var c = Style.Rgb("8FB8E6");     // snow keeps its own colour; this one edges the flakes
+         float k = (float)unit;
+        void Add(P2 p, float r, Glow g, float turn, float a) => l.Add(new Spark { ax = (float)p.x, ay = (float)p.y, bx = (float)p.x, by = (float)p.y, ra = r, rb = r, r = c.R / 255f, g = c.G / 255f, b = c.B / 255f, a = a, turn = turn, kind = g });
+        foreach (var q in prints)                                   // all the patches first, so that none covers a print
+            Add(q.p, 9 * k * (float)(0.55 + 0.45 * min(1, (float)(q.age / 0.09))), Glow.drift, q.seed, clamp01((float)((Melt - q.age) / 0.7)));
+        foreach (var q in prints) if (q.age > 0.06) Add(q.p, 6 * k, Glow.print, q.turn, clamp01((float)((Melt - q.age) / 0.6)));
+        foreach (var b in bits) Add(b.p, b.r * k, Glow.flake, b.turn, clamp01((float)((1 - b.age / b.life) * 2)));
+        return l;
+    }
+
     /// Drops the oldest parts until the rest fits in a picture `most` points wide and high.
     public bool Bounds(double most, out double l, out double r, out double b, out double t)
     {
         double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, m = 16 * unit;
         bool Fits(P2 p) { double a = Math.Min(x0, p.x - m), c = Math.Max(x1, p.x + m), d = Math.Min(y0, p.y - m), e = Math.Max(y1, p.y + m); if (c - a > most || e - d > most) return false; x0 = a; x1 = c; y0 = d; y1 = e; return true; }
         for (int i = path.Count - 1; i >= 0; i--) if (!Fits(path[i].p)) { path.RemoveRange(0, i + 1); break; }
+        for (int i = prints.Count - 1; i >= 0; i--) if (!Fits(prints[i].p)) { prints.RemoveRange(0, i + 1); break; }
         for (int i = bits.Count - 1; i >= 0; i--) if (!Fits(bits[i].p)) { bits.RemoveRange(0, i + 1); break; }
         l = x0; r = x1; b = y0; t = y1; return !Empty;
     }
@@ -63,7 +112,7 @@ sealed class Wake
         {
             Band(g, Color.FromArgb(70, c), 25 * k); Band(g, c, 15 * k); Band(g, Mix(c, Color.White, 0.6f), 6 * k);
         }
-        foreach (var b in bits)
+        foreach (var b in bits) if (kind != Trail.snow)
         {
             float q = (float)(b.age / b.life), x = (float)b.p.x, y = (float)b.p.y;
             if (kind == Trail.paws) Paw(g, x, y, b.r * k, b.turn, Color.FromArgb((int)(215 * clamp01((1 - q) * 1.6f)), c));
@@ -114,6 +163,13 @@ sealed class Wake
             if (kind == Trail.none) using (var n = new Pen(Color.FromArgb(90, 0, 0, 0), 1.7f)) { g.DrawEllipse(n, 9.9f, 9.9f, 18.2f, 18.2f); g.DrawLine(n, 12.6f, 12.6f, 25.4f, 25.4f); }
             else if (kind == Trail.stars) { Twinkle(g, 25, 23, 9, 0.1f, c); Twinkle(g, 11, 13, 6, -0.2f, c); Twinkle(g, 11, 28, 4, 0.3f, Mix(c, Color.White, 0.5f)); }
             else if (kind == Trail.paws) { Paw(g, 9, 11, 5, 0.5f, c); Paw(g, 18, 24, 5, 0.5f, c); Paw(g, 28, 17, 5, 0.5f, c); }
+            else if (kind == Trail.snow)
+            {
+                var w = new Wake { kind = Trail.snow, colour = colour, unit = 0.7 };
+                w.prints.Add(new Print { p = new P2(12, 13), age = 0.5, turn = 0.7f, seed = 1 }); w.prints.Add(new Print { p = new P2(26, 25), age = 0.2, turn = 0.7f, seed = 4 });
+                g.Flush(); var data = b.LockBits(new Rectangle(0, 0, px, px), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
+                Powers.Paint(data.Scan0, px, px, w.Snow(), px / 38f, 0, 0); b.UnlockBits(data);
+            }
             else { var w = new Wake { clock = 1, colour = colour, unit = 0.42 }; for (int i = 0; i <= 12; i++) w.path.Add((new P2(4 + i * 2.4, 19 + 6 * Math.Sin(i * 0.5)), 1 - Fresh * (12 - i) / 12.0 * 0.98)); w.Draw(g); }
         }
         return b;
@@ -130,7 +186,7 @@ sealed class Floor : IDisposable
     /// `S`: pixels per point.
     public void Step(double dt, Follower f, Style s, double k, double S, double alpha, Layer cat)
     {
-        wake.Step(dt, s, f.pos, k, f.speed);
+        wake.Step(dt, s, f.pos, k, f.speed, default, f.anim.soles);
         double turn = f.anim.heading; powers.Step(dt, s, f.pos, k, f.anim.act, f.cue, new P2(f.pos.x + Math.Cos(turn) * 33 * k, f.pos.y + Math.Sin(turn) * 14 * k), default, alpha < 0.3);
         var sparks = powers.Empty ? null : powers.Sparks(s, k);
         bool any = wake.Bounds(1000, out double l, out double r, out double b, out double t);
@@ -151,7 +207,8 @@ sealed class Floor : IDisposable
             Effects.Setup(g, h, (float)S, (float)(left / S), (float)(-(top + h) / S)); wake.Draw(g);
             if (f.vacuum.Seen) { g.TranslateTransform((float)f.vacuum.pos.x, (float)f.vacuum.pos.y); g.ScaleTransform((float)k, (float)k); Vacuum.Paint(g, f.vacuum.dir, f.vacuum.show, f.anim.time); }
         }
-        Native.GdiFlush(); if (sparks != null) Powers.Paint(c.bits, w, h, sparks, (float)S, (float)(left / S), (float)(-(top + h) / S));
+        Native.GdiFlush(); var snow = wake.Snow(); if (snow != null) Powers.Paint(c.bits, w, h, snow, (float)S, (float)(left / S), (float)(-(top + h) / S));
+        if (sparks != null) Powers.Paint(c.bits, w, h, sparks, (float)S, (float)(left / S), (float)(-(top + h) / S));
         win.Present(left, top, alpha);
         if (!shown) { win.Show(true); win.Under(cat); shown = true; }
     }

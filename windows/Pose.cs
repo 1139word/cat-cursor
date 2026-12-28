@@ -84,6 +84,7 @@ sealed class Animator
     public bool joy; public P2 wind;    // enjoying the ride; and how fast the cat moves over the screen, which bends flames
     public float toyTime, toyShow;      // it pops in, and shrinks away when play stops
 
+    public System.Collections.Generic.List<V3> soles;     // of the picture drawn last
     public bool finished => act.Duration() is float d && t >= d;
 
     public void play(Act a, bool restart = false)

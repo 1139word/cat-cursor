@@ -14,8 +14,8 @@ A mod of [Cat Cursor by brocketdesign](https://github.com/brocketdesign/cat-curs
 |---|---|
 | **Glowing halo** | Floats above the ears and follows the head |
 | **Burning tail** | Flames that fit the length and thickness of every animal's tail |
-| **Trails** | Sparkles, a ribbon or paw prints behind a running cat |
-| **Costumes** | Hats, glasses, a diving mask with a snorkel, a monocle, collars, scarves, a cape, a backpack, bird wings, fairy wings, and a beach set (straw hat, diving mask, swim ring, surfboard). One thing on the head, face, neck and back at the same time, each with its own colour |
+| **Trails** | Sparkles, a ribbon or paw prints behind a running cat, or prints in little patches of snow that follow its paws as it walks and runs |
+| **Costumes** | Hats, glasses, a diving mask with a snorkel, a monocle, collars, scarves, a cape, a backpack, bird wings, fairy wings, and a beach set (straw hat, diving mask, swim ring, surfboard), and a Christmas set (a soft santa hat, antlers, a red nose, a wreath with poinsettias, a gift box on the back). One thing on the head, face, neck and back at the same time, each with its own colour |
 | **6 superheroes** | Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound, until now only on the Mac, with their suits and powers. Give any of the powers to your own characters too |
 | **Robot vacuum** | Leave the mouse alone and the cat hops on for a ride. Move it and the cat jumps down |
 | **Zoomies** | After a quiet while the cat suddenly runs in rings or a figure of eight around the pointer. The idea comes from [Edbert Chan's Mac version](https://github.com/brocketdesign/cat-cursor/pull/2) |

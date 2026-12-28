@@ -2,7 +2,7 @@
 struct Prim { float4 a, b, sh, up, info; };
 struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, lineC, inner, acc, p1, p2, p3, headAcc, faceAcc, neckAcc; };
 cbuffer C0 : register(b0) { U u; };
-cbuffer C1 : register(b1) { Prim pr[260]; };
+cbuffer C1 : register(b1) { Prim pr[320]; };
 float4 vs(uint i : SV_VertexID) : SV_Position { float2 p = float2(i & 2, (i << 1) & 2); return float4(p * 2 - 1, 0, 1); }
 
 float cross2(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
@@ -189,6 +189,8 @@ float4 shade(float2 at) {
         float wave = sin((along + 10.25) * 3.14159265);
         col = lerp(col, float3(.97, .96, .94) * lerp(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0)), smoothstep(-.12, .12, wave));
     }
+    if (part == 10 && w.info.y < -9.05 && w.info.y > -9.9)                    // things that keep their own colour: gold, a berry, a leaf
+        col = (w.info.y < -9.6 ? float3(.97, .76, .24) : w.info.y < -9.47 ? float3(.90, .17, .18) : w.info.y < -9.4 ? float3(.68, .06, .12) : float3(.18, .50, .29)) * lerp(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
     if (part == 10 && T > 1.5 && T < 3) col = lerp(col, ((float3)(1)), .3);    // a lighter one
     else if (part == 11) col = float3(.985, .98, .96) * lerp(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * lerp(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
