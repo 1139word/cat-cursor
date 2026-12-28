@@ -15,18 +15,23 @@ sealed class Wake
     sealed class Bit { public P2 p; public double vx, vy, age, life; public float r, turn, spin; public bool light; }
     readonly List<Bit> bits = new List<Bit>(); readonly List<(P2 p, double t)> path = new List<(P2, double)>();
     // Snow: a small patch wherever a paw comes down, and the print left in it when the paw moves on.
-    sealed class Print { public P2 p; public double age; public float turn, seed; }
-    const double Melt = 1.9;
+    sealed class Print { public P2 p; public double age; public float turn, seed, size = 1; }
+    sealed class Rut { public P2 a, b; public double age; }                    // a stretch of snow ploughed by a braced paw
+    const double Melt = 1.3;          // as long as a paw print lasts
     readonly List<Print> prints = new List<Print>(); readonly Print[] under = new Print[4];
+    readonly List<Rut> ruts = new List<Rut>(); readonly P2?[] plough = new P2?[2]; readonly P2[] heap = new P2[2], heapAt = new P2[2];    // which way it is dragged, and each braced paw seen from the cat
+    double piled; P2 stands;                               // how much snow is heaped up (0 to 1), and where the cat is
+    bool ploughing;
+    readonly bool[] raised = new bool[2];    // a front paw lifted to strike
     const double Stride = 30;       // the widest gap between prints while running, in rig units
     double gap;                     // how far it has gone since the last print
     Trail kind; string colour = "FFD23F"; double clock, owed, unit = 1; bool left;
     const double Fresh = 0.42;      // how long the ribbon is, in seconds
-    public bool Empty => bits.Count == 0 && path.Count < 2 && prints.Count == 0;
-    public void Clear() { bits.Clear(); path.Clear(); prints.Clear(); Array.Clear(under, 0, 4); owed = gap = 0; }
+    public bool Empty => bits.Count == 0 && path.Count < 2 && prints.Count == 0 && ruts.Count == 0;
+    public void Clear() { bits.Clear(); path.Clear(); prints.Clear(); ruts.Clear(); Array.Clear(under, 0, 4); Array.Clear(plough, 0, 2); Array.Clear(raised, 0, 2); ploughing = false; piled = 0; owed = gap = 0; }
 
     /// `feet`: where the cat stands. `move`: its speed. `drift` carries everything along, for the preview, where the cat runs on the spot. `k`: points per rig unit.
-    public void Step(double dt, Style s, P2 feet, double k, P2 move, P2 drift = default, List<V3> soles = null)
+    public void Step(double dt, Style s, P2 feet, double k, P2 move, P2 drift = default, List<V3> soles = null, Act act = Act.idle, float heading = 0)
     {
         var now = s.animal == Animal.picture ? Trail.none : s.trail; if (now != kind) { Clear(); kind = now; }
         clock += dt; unit = k; colour = s.trailColor;
@@ -36,11 +41,14 @@ sealed class Wake
         path.RemoveAll(q => clock - q.t > Fresh);
         foreach (var q in prints) { q.age += dt; q.p.x += drift.x * dt; q.p.y += drift.y * dt; }
         prints.RemoveAll(q => q.age > Melt);
+        foreach (var q in ruts) { q.age += dt; q.a.x += drift.x * dt; q.a.y += drift.y * dt; q.b.x += drift.x * dt; q.b.y += drift.y * dt; }
+        ruts.RemoveAll(q => q.age > Melt);
+        for (int i = 0; i < 2; i++) if (plough[i] is P2 last) plough[i] = new P2(last.x + drift.x * dt, last.y + drift.y * dt);
         double speed = hypot(move.x, move.y) / k, went = speed * dt;
         if (kind == Trail.none) return;
         if (went > 700) { Clear(); return; }                        // jumped to another screen
         if (kind == Trail.ribbon) { if (speed > 45 || path.Count > 0 && speed > 12) path.Add((new P2(feet.x, feet.y + 25 * k), clock)); return; }
-        if (kind == Trail.snow) { Tread(dt, feet, k, move, speed, soles); return; }
+        if (kind == Trail.snow) { Tread(dt, feet, k, move, speed, soles, act, heading); return; }
         if (speed < 70) return;
         owed += went / (kind == Trail.paws ? 19 : 8.5);
         while (owed >= 1)
@@ -55,20 +63,54 @@ sealed class Wake
         }
     }
 
-    void Tread(double dt, P2 feet, double k, P2 move, double speed, List<V3> soles)
+    void Tread(double dt, P2 feet, double k, P2 move, double speed, List<V3> soles, Act act, float heading)
     {
-        if (soles == null) return;
+        ploughing = false; stands = feet; if (soles == null) return;
+        bool tapping = act == Act.leftPaw || act == Act.rightPaw || act == Act.bothPaws, dragging = act == Act.drag && speed > 15;
         int before = prints.Count; double went = gap;
         for (int i = 0; i < 4 && i < soles.Count; i++)
         {
             var s = soles[i]; var at = new P2(feet.x + (s.x - Rig.OriginX) * k, feet.y + (s.y - Rig.OriginY) * k);
+            if (i < 2)
+            {
+                // A tap: the paw goes up, and where it slaps down it leaves a deeper print, moving or not.
+                if (tapping && (act == Act.bothPaws || act == (i == 0 ? Act.leftPaw : Act.rightPaw)))
+                {
+                    if (s.z > 11) raised[i] = true;
+                    else if (raised[i] && s.z <= 8.5f)
+                    {
+                        raised[i] = false; under[i] = new Print { p = at, size = 1.4f, turn = (float)Math.Atan2(Math.Sin(heading) * 0.42, Math.Cos(heading)), seed = (float)random(0, 6.28) }; prints.Add(under[i]);
+                        for (int n = 0; n < 5; n++) Fleck(at, k);
+                    }
+                    continue;
+                }
+                raised[i] = false;
+                // Dragging: the braced front paws plough two furrows, with a little snow heaped up ahead of them.
+                if (dragging)
+                {
+                    // A hand never moves a mouse quite straight, and the heap sits far out in front, so where it goes and where the paw is are eased.
+                    double v = hypot(move.x, move.y), turn = piled > 0 ? 1 - Math.Exp(-5 * dt) : 1, settle = piled > 0 ? 1 - Math.Exp(-10 * dt) : 1;
+                    double wx = heap[i].x + (move.x / v - heap[i].x) * turn, wy = heap[i].y + (move.y / v - heap[i].y) * turn, wl = Math.Max(0.001, hypot(wx, wy)); heap[i] = new P2(wx / wl, wy / wl);
+                    heapAt[i] = new P2(heapAt[i].x + (at.x - feet.x - heapAt[i].x) * settle, heapAt[i].y + (at.y - feet.y - heapAt[i].y) * settle);
+                    ploughing = true; under[i] = null;
+                    if (!(plough[i] is P2 from) || hypot(at.x - from.x, at.y - from.y) > 90 * k) plough[i] = at;
+                    else if (hypot(at.x - from.x, at.y - from.y) >= 6 * k)
+                    {
+                        ruts.Add(new Rut { a = from, b = at }); plough[i] = at;
+                        if (random(0, 1) < 0.35) Fleck(new P2(at.x + heap[i].x * 15 * k, at.y + heap[i].y * 15 * k), k);
+                    }
+                    continue;
+                }
+                plough[i] = null;
+            }
             if (s.z > 8.5f) { under[i] = null; continue; }          // in the air
             if (speed < 25 || under[i] != null && hypot(at.x - under[i].p.x, at.y - under[i].p.y) < 20 * k) continue;
             var near = prints.FindLast(q => q.age < 0.6 && hypot(at.x - q.p.x, (at.y - q.p.y) * 1.7) < 15 * k); if (near != null) { under[i] = near; continue; }     // a hind paw lands where the fore paw was
             under[i] = new Print { p = at, turn = (float)Math.Atan2(move.y, move.x), seed = (float)random(0, 6.28) }; prints.Add(under[i]);
-            if (speed > 170) for (int n = 0; n < 2; n++)            // running throws a little of it up
-                bits.Add(new Bit { p = new P2(at.x + random(-6, 6) * k, at.y + random(2, 8) * k), vx = random(-35, 35) * k, vy = random(15, 55) * k, life = random(0.35, 0.65), r = (float)random(2.2, 4), turn = (float)random(0, 3), spin = (float)random(-3, 3) });
+            if (speed > 170) for (int n = 0; n < 2; n++) Fleck(at, k);      // running throws a little of it up
         }
+        // The heap grows and settles instead of popping in and out when the drag stops and starts.
+        piled = Math.Max(0, Math.Min(1, piled + (ploughing ? dt / 0.12 : -dt / 0.25)));
         // A running paw comes down so seldom for the ground it covers that the line of prints would break. Fill it in.
         if (speed <= 170) { gap = 0; return; }
         if (prints.Count > before) { gap = 0; return; }
@@ -81,15 +123,28 @@ sealed class Wake
         }
     }
 
+    void Fleck(P2 at, double k) => bits.Add(new Bit { p = new P2(at.x + random(-6, 6) * k, at.y + random(2, 8) * k), vx = random(-35, 35) * k, vy = random(15, 55) * k, life = random(0.35, 0.65), r = (float)random(2.2, 4), turn = (float)random(0, 3), spin = (float)random(-3, 3) });
+
     /// The snow itself, for the painter that also draws the powers.
     public List<Spark> Snow()
     {
         if (kind != Trail.snow) return null; var l = new List<Spark>(); var c = Style.Rgb("8FB8E6");     // snow keeps its own colour; this one edges the flakes
          float k = (float)unit;
         void Add(P2 p, float r, Glow g, float turn, float a) => l.Add(new Spark { ax = (float)p.x, ay = (float)p.y, bx = (float)p.x, by = (float)p.y, ra = r, rb = r, r = c.R / 255f, g = c.G / 255f, b = c.B / 255f, a = a, turn = turn, kind = g });
+        void Line(P2 from, P2 to, float r, string hex, float a) { var t = Style.Rgb(hex); l.Add(new Spark { ax = (float)from.x, ay = (float)from.y, bx = (float)to.x, by = (float)to.y, ra = r, rb = r, r = t.R / 255f, g = t.G / 255f, b = t.B / 255f, a = a, kind = Glow.bank }); }
+        // Furrows are built in layers over all their stretches, so no stretch leaves a seam on the next: the blue edge, the
+        // bank of snow, then the groove. They melt by narrowing, which keeps the joints from showing as beads.
+        foreach (var (hex, wide, lasts) in new[] { ("99BDE3", 5.6f, 0.5f), ("F7FAFF", 4.3f, 0.5f), ("B3CFEF", 2.3f, 0.45f), ("8FB4E2", 1.3f, 0.4f) })
+            foreach (var q in ruts) { float left = clamp01((float)((Melt - q.age) / lasts)); if (left > 0) Line(q.a, q.b, wide * k * (0.3f + 0.7f * left), hex, clamp01(left * 3)); }
         foreach (var q in prints)                                   // all the patches first, so that none covers a print
-            Add(q.p, 9 * k * (float)(0.55 + 0.45 * min(1, (float)(q.age / 0.09))), Glow.drift, q.seed, clamp01((float)((Melt - q.age) / 0.7)));
-        foreach (var q in prints) if (q.age > 0.06) Add(q.p, 6 * k, Glow.print, q.turn, clamp01((float)((Melt - q.age) / 0.6)));
+            Add(q.p, 9 * q.size * k * (float)(0.55 + 0.45 * min(1, (float)(q.age / 0.09))), Glow.drift, q.seed, clamp01((float)((Melt - q.age) / 0.5)));
+        foreach (var q in prints) if (q.age > 0.06) Add(q.p, 6 * q.size * k, Glow.print, q.turn, clamp01((float)((Melt - q.age) / 0.45)));
+        if (piled > 0) for (int i = 0; i < 2; i++)                  // snow pushed up in front of each braced paw, clear of the cat's outline
+        {
+            P2 way = heap[i], from = new P2(stands.x + heapAt[i].x, stands.y + heapAt[i].y); float a = (float)piled, big = k * (0.6f + 0.4f * a); P2 Ahead(double f, double side) => new P2(from.x + (way.x * f - way.y * side) * k, from.y + (way.y * f + way.x * side) * 0.6 * k);     // the floor is seen at a slant
+            double out_ = i == 0 ? 1 : -1;
+            Add(Ahead(13, 4 * out_), 6.5f * big, Glow.drift, 4 + i, a); Add(Ahead(14, -3 * out_), 5 * big, Glow.drift, 2.2f, a); Add(Ahead(8, 0), 11.5f * big, Glow.drift, 1.3f + i, a);
+        }
         foreach (var b in bits) Add(b.p, b.r * k, Glow.flake, b.turn, clamp01((float)((1 - b.age / b.life) * 2)));
         return l;
     }
@@ -100,6 +155,8 @@ sealed class Wake
         double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, m = 16 * unit;
         bool Fits(P2 p) { double a = Math.Min(x0, p.x - m), c = Math.Max(x1, p.x + m), d = Math.Min(y0, p.y - m), e = Math.Max(y1, p.y + m); if (c - a > most || e - d > most) return false; x0 = a; x1 = c; y0 = d; y1 = e; return true; }
         for (int i = path.Count - 1; i >= 0; i--) if (!Fits(path[i].p)) { path.RemoveRange(0, i + 1); break; }
+        if (piled > 0) for (int i = 0; i < 2; i++) Fits(new P2(stands.x + heapAt[i].x + heap[i].x * 26 * unit, stands.y + heapAt[i].y + heap[i].y * 26 * unit));
+        for (int i = ruts.Count - 1; i >= 0; i--) if (!Fits(ruts[i].a) || !Fits(ruts[i].b)) { ruts.RemoveRange(0, i + 1); break; }
         for (int i = prints.Count - 1; i >= 0; i--) if (!Fits(prints[i].p)) { prints.RemoveRange(0, i + 1); break; }
         for (int i = bits.Count - 1; i >= 0; i--) if (!Fits(bits[i].p)) { bits.RemoveRange(0, i + 1); break; }
         l = x0; r = x1; b = y0; t = y1; return !Empty;
@@ -186,7 +243,7 @@ sealed class Floor : IDisposable
     /// `S`: pixels per point.
     public void Step(double dt, Follower f, Style s, double k, double S, double alpha, Layer cat)
     {
-        wake.Step(dt, s, f.pos, k, f.speed, default, f.anim.soles);
+        wake.Step(dt, s, f.pos, k, f.speed, default, f.anim.soles, f.anim.act, f.anim.heading + f.anim.spin);
         double turn = f.anim.heading; powers.Step(dt, s, f.pos, k, f.anim.act, f.cue, new P2(f.pos.x + Math.Cos(turn) * 33 * k, f.pos.y + Math.Sin(turn) * 14 * k), default, alpha < 0.3);
         var sparks = powers.Empty ? null : powers.Sparks(s, k);
         bool any = wake.Bounds(1000, out double l, out double r, out double b, out double t);

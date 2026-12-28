@@ -208,7 +208,7 @@ sealed class Studio : Window
         if (canvas == null || canvas.w != w) { canvas?.Dispose(); canvas = new Surface(w, h); frame = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null); stage.Source = frame; }
         // The preview runs on the spot, so the floor moves instead.
         double pace = act == Act.run ? 330 : act == Act.walk ? 90 : 0; var go = new P2(Math.Cos(anim.heading) * pace, Math.Sin(anim.heading) * 0.42 * pace); double soft = 1 - Math.Exp(-9 * dt);
-        anim.wind.x += (go.x - anim.wind.x) * soft; anim.wind.y += (go.y - anim.wind.y) * soft; wake.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, go, new P2(-go.x, -go.y), anim.soles);
+        anim.wind.x += (go.x - anim.wind.x) * soft; anim.wind.y += (go.y - anim.wind.y) * soft; wake.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, go, new P2(-go.x, -go.y), anim.soles, act, anim.heading);
         powers.Step(dt, model.Current, new P2(Rig.OriginX, Rig.OriginY), 1, act, cue, new P2(Rig.OriginX + Math.Cos(anim.heading) * 33, Rig.OriginY + Math.Sin(anim.heading) * 14), new P2(-go.x, -go.y)); cue = null;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones, wake.Empty && powers.Empty ? (Action<System.Drawing.Graphics>)null : g => { wake.Draw(g); g.Flush(); Native.GdiFlush(); var snow = wake.Snow(); if (snow != null) Powers.Paint(canvas.bits, canvas.w, canvas.h, snow, (float)z, 0, 0); Powers.Paint(canvas.bits, canvas.w, canvas.h, powers.Sparks(model.Current, 1), (float)z, 0, 0); });

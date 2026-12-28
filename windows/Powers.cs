@@ -10,7 +10,7 @@ enum Power { none, lightning, fire, ice, quake, shadow, stars }
 
 /// One glowing or solid thing: a line between two points with a radius at each end.
 struct Spark { public float ax, ay, bx, by, r, g, b, a, ra, rb, turn; public Glow kind; }
-enum Glow { bolt, flame, flake, star, ring, smoke, rock, core, drift, print }
+enum Glow { bolt, flame, flake, star, ring, smoke, rock, core, drift, print, bank }
 
 /// What a hero leaves behind: lightning, flames, snow, stones, smoke or stars. Works in points, y up. The same as Powers.swift on the Mac.
 sealed class Powers
@@ -188,6 +188,11 @@ sealed class Powers
                             float q = clamp01((dx * bx + dy * by) * len), rad = s.ra + (s.rb - s.ra) * q, vx = dx - bx * q, vy = dy - by * q, d2 = vx * vx + vy * vy;
                             if (s.kind == Glow.core) { al = Cover(((float)Math.Sqrt(d2) - rad * 0.55f) * scale); white = 1; }
                             else { float g = d2 / (rad * rad * 5 + 2); al = Cover(((float)Math.Sqrt(d2) - rad * 1.25f - 0.5f) * scale); if (al < 0.34f && rad > 0.05f && g < 5) al = max(al, 0.34f * (float)Math.Exp(-g)); }
+                        }
+                        else if (s.kind == Glow.bank)
+                        {   // a flat stretch with round ends
+                            float q = clamp01((dx * bx + dy * by) * len), vx = dx - bx * q, vy = (dy - by * q) * 1.3f;
+                            al = Cover(((float)Math.Sqrt(vx * vx + vy * vy) - r) * scale); if (al <= 0) continue;
                         }
                         else
                         {
