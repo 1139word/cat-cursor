@@ -37,6 +37,7 @@ float4 shade(float2 at) {
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
     bool lit = u.headF.w > .5; float3 soft = 0, skin = 0, front = float3(0, 0, 1); float top = -1e4;       // soft light: one smooth surface instead of many bones
     float3 hol = float3(0, 1, 1), hol2 = float3(0, 1, 1);
+    int trunk = -1, throat = -1;
     float vbest = -1e4, vdist = 1e3, vkind = 0; float3 vnrm = float3(0, 0, 1); int vwin = 0;       // see-through things: fairy wings, the glass of a mask
     [loop] for (int i = 0; i < n; i++) {
         Prim q = pr[i];
@@ -57,6 +58,7 @@ float4 shade(float2 at) {
         }
         // A piece far from this pixel cannot change it, so only its shadow is measured. This keeps a full costume light.
         int part = int(q.info.x);
+        if (part == 0) trunk = i; else if (part == 1) throat = i;
         float gap = length(max(max(min(q.a.xy, q.b.xy) - p, p - max(q.a.xy, q.b.xy)), 0.0)) - max(q.a.w, q.b.w);
         if (gap < (part == 2 || part == 4 || part == 6 ? 32.0 : u.p1.y + 9.0) || part == 0) {
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
@@ -175,6 +177,66 @@ float4 shade(float2 at) {
         }
         if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
+        if (u.p3.z == 5 && pat < 6) {                                                     // mouse-deer: darker back, pale belly, white bands on the throat
+            float3 white = u.fur2.rgb;
+            if (part <= 2) col = lerp(col, col * float3(.78, .72, .68), smoothstep(.55, .95, dorsal) * (part == 2 ? smoothstep(.1, .7, uu) : 1.0));
+            // Markings are measured on the 3D surface from the bones themselves, so they stay put however the animal turns.
+            float3 at3 = float3(p, best);
+            if (part == 0 && trunk >= 0) {
+                Prim b = pr[trunk]; float3 ab = b.b.xyz - b.a.xyz, ax = normalize(ab + float3(1e-3, 0, 0));
+                // The exact point of the trunk under this pixel: the front-most of the balls that make it up. A rough depth smears the spots when the body is seen at a slant.
+                float lo = 0, hi = 1;
+                [loop] for (int k = 0; k < 18; k++) {
+                    float2 m = float2(lerp(lo, hi, .382), lerp(lo, hi, .618)), zz;
+                    [unroll] for (int j = 0; j < 2; j++) {
+                        float3 c = b.a.xyz + ab * m[j]; float rr = lerp(b.a.w, b.b.w, m[j]), dd = length(p - c.xy);
+                        zz[j] = dd < rr ? c.z + sqrt(rr * rr - dd * dd) : -1e4 - (dd - rr);
+                    }
+                    if (zz.x > zz.y) hi = m.y; else lo = m.x;
+                }
+                float tm = (lo + hi) * .5, rm = lerp(b.a.w, b.b.w, tm); float3 cm = b.a.xyz + ab * tm;
+                float2 off3 = p - cm.xy; off3 *= min(1.0, rm / max(length(off3), 1e-3));
+                float3 skin3 = float3(cm.xy + off3, cm.z + sqrt(max(rm * rm - dot(off3, off3), 0.0))), rel = skin3 - b.a.xyz;
+                float facing = (skin3.z - cm.z) / rm;                                   // 1 towards the viewer, 0 at the rim
+                float along = dot(rel, ax) / max(length(ab), 1.0);
+                float3 rad = rel - ax * dot(rel, ax), top3 = normalize(b.up.xyz - ax * dot(b.up.xyz, ax)), flank = cross(ax, top3);
+                float round_ = atan2(abs(dot(rad, flank)), dot(rad, top3));            // 0 on the spine, pi under the belly
+                float spine = 1 - smoothstep(.10, .30, round_);
+                col = lerp(col, col * float3(.56, .50, .48), spine * smoothstep(-.04, .22, along) * (1 - smoothstep(.85, 1.05, along)));     // ends before the tail
+                float inside = smoothstep(-.12, .08, along) * (1 - smoothstep(.82, 1.0, along));
+                float spot = 0;
+                [unroll] for (int row = 0; row < 3; row++) {                            // three loose rows; every spot has its own size and place
+                    float g = along * 4.2 + row * .37;
+                    float id = floor(g), r1 = hash(float2(id, row + 2)), r2 = hash(float2(row + 7, id)), k = frac(g) - .5 - (r1 - .5) * .42;
+                    float2 d2 = float2(k * length(ab) / 4.2 * .75, (round_ - (.46 + row * .36 + (r2 - .5) * .16)) * rm);
+                    float size_ = (.55 + .85 * frac(r1 * 7.31)) * (row == 2 ? .75 : 1.0);
+                    spot = max(spot, (1 - smoothstep(.55 * size_, 2.3 * size_, length(d2))) * (.55 + .45 * r2) * step(.14, frac(r2 * 5.7)));
+                }
+                float line_ = 1 - smoothstep(.07, .14, abs(round_ - 1.42 - .10 * sin(along * 3.1)));   // one broken white line low on the flank
+                line_ *= smoothstep(.25, .40, abs(frac(along * 2.3 + .15) - .5) * -1 + .65);
+                col = lerp(col, lerp(col, white, .86), max(spot, line_ * .75) * inside * smoothstep(.10, .42, facing));   // no slivers at the rim
+                col = lerp(col, lerp(col, white, .55), smoothstep(2.45, 3.00, round_) * smoothstep(-.15, .25, along) * (1 - smoothstep(.60, 1.0, along)));    // the pale belly, underneath only
+            }
+            if ((part == 1 || part == 0) && throat >= 0) {                              // three white chevrons under the chin
+                Prim b = pr[throat]; float3 ab = b.b.xyz - b.a.xyz, ax = normalize(ab + float3(0, 0, 1e-3)), rel = at3 - b.a.xyz;
+                float up_ = dot(rel, ax) / max(length(ab), 1.0);
+                float3 rad = rel - ax * dot(rel, ax), back3 = normalize(b.up.xyz - ax * dot(b.up.xyz, ax)), flank = cross(ax, back3);
+                float round_ = atan2(abs(dot(rad, flank)), -dot(rad, back3));          // 0 in the middle of the throat
+                float v = up_ + .17 * round_;                                           // highest in the middle: a shape like ^
+                float fore = 1;
+                if (part == 0 && trunk >= 0) { float3 ta = pr[trunk].b.xyz - pr[trunk].a.xyz; fore = smoothstep(.80, 1.02, dot(at3 - pr[trunk].a.xyz, ta) / max(dot(ta, ta), 1.0)); }     // on the body, only the breast
+                float on = fore * (1 - smoothstep(1.05, 1.45, round_)) * smoothstep(-.12, .02, v) * (1 - smoothstep(.85, 1.0, up_));
+                float e = .035;
+                float w1 = 1 - smoothstep(.065 - e, .065 + e, abs(v - .12)), w2 = 1 - smoothstep(.065 - e, .065 + e, abs(v - .37)), w3 = 1 - smoothstep(.065 - e, .065 + e, abs(v - .62));
+                float white3 = max(w1, max(w2, w3));
+                col = lerp(col, lerp(col * float3(.92, .90, .88), lerp(col, white, .68), white3), on);
+            }
+            if (part == 12) col = lerp(col, white, smoothstep(-.05, .2, -dorsal));
+            if (part == 2 && hh > 0) col = lerp(col, white, smoothstep(.44, .54, -uu) * step(0, f));
+            if (part == 0) col = lerp(col, col * float3(1.10, 1.06, .98), 1 - smoothstep(.1, .8, abs(dorsal)));     // a warmer flank
+            if (part == 7) col = float3(.20, .13, .11);                        // hooves
+            if (part == 4 || part == 6) col = lerp(col, col * float3(.66, .60, .58), smoothstep(.35, 1.0, T));
+        }
         if (part == 8 && u.p3.z <= 2) {                                        // the inside of the ear
             float3 h3 = w.info.w > 0 ? hol : hol2; float deep = lit ? h3.y : 1.0;
             col = h3.z > 0 ? lerp(col, u.inner.rgb * deep, h3.x) : lerp(col, u.p3.z == 2 ? col * lerp(float3(1, 1, 1), u.inner.rgb, .35) : col * .62 + u.inner.rgb * .10, h3.x * .8);     // from behind: the back of the same triangle
@@ -264,8 +326,8 @@ float4 shade(float2 at) {
             col = lerp(col, sc, cover(length(g - c) - .036, fa) * lerp(.15, 1.0, on * on) * step(r, .3));
         }
     }
-    if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && vF.z > -.25) { // nose, sits on the muzzle tip
-        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : .97));
+    if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4 || u.p3.z == 5) && isHead && vF.z > -.25) { // nose, sits on the muzzle tip
+        float reach = u.p3.z == 5 ? 1.40 : u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : .97));
         float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
         float2 g = (p - c) / u.headC.w; float3 nc = reach > 1.05 ? float3(.1, .07, .07) : float3(.93, .50, .55);
         float w2 = (reach > 1.05 ? .15 : .085) * max(.55, abs(vF.z)), h2 = reach > 1.05 ? .11 : .06;

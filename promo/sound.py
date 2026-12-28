@@ -109,6 +109,8 @@ if sys.argv[1] == "app":
         "voice-bunny": (join(0.42, (0, squeak(), 1), (0.2, squeak(), 1)), 0.45), "voice-dog": (join(0.55, (0, woof(), 1), (0.28, woof(), 1)), 0.75),
         "voice-bear": (voice(0.9, [(0, 95), (0.3, 135), (1, 80)], [(0, 350, 800, 2200), (0.35, 750, 1150, 2400), (1, 400, 750, 2100)], 0.25), 0.8),
         "voice-picture": (join(0.35, (0, pop(480), 1), (0.12, pop(720), 1)), 0.5)}
+    cit = lambda: voice(0.11, [(0, 1500), (0.35, 2300), (1, 1850)], [(0, 1600, 3000, 4600), (1, 1900, 3400, 5000)], 0.02)
+    out["voice-kancil"] = (join(0.34, (0, cit(), 1), (0.15, cit(), 0.75)), 0.4)
     for n, (s, g) in out.items(): save(f"{sys.argv[2]}/{n}.wav", s / np.abs(s).max() * g)
     sys.exit()
 

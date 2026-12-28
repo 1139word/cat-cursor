@@ -87,18 +87,36 @@ sealed class Rig
     /// wave would jump it forwards by the whole time the app has been open, and it would buzz.
     static float Wave(float time, float calm, float quick, float gust, float shift = 0) => V(sin(time * calm + shift), sin(time * (calm + quick) + shift), min(1, gust));
     static float V(float a, float b, float t) => a + (b - a) * t;
+    bool thin;
     void Leg(V3 root, V3 paw, bool front)
     {
         var knee = V3.Mix(root, paw, 0.52f) + new V3(front ? -2 : 4, 0, 0); var foot = paw + new V3(3.2f, 0, 0);
+        if (thin)
+        {   // slim legs on small dark hooves, with a sharper bend at the hock
+            knee = V3.Mix(root, paw, 0.52f) + new V3(front ? 1 : -5, 0, 0); foot = paw + new V3(2.2f, 0, -0.8f);
+            Add(root, front ? 6 : 10.4f, knee, front ? 3.0f : 3.4f, front ? Part.foreleg : Part.hindleg, 5, t1: 0.5f);
+            Add(knee, front ? 3.0f : 3.4f, paw, 2.3f, front ? Part.forelow : Part.hindlow, 2, t0: 0.5f);
+            Add(paw + new V3(0, 0, -0.8f), 3.4f, foot, 3.1f, Part.paw, 1);
+        }
+        else
+        {
         Add(root, front ? 8 : 9.4f, knee, 6.7f, front ? Part.foreleg : Part.hindleg, 6, t1: 0.5f);
         Add(knee, 6.7f, paw, 6, front ? Part.forelow : Part.hindlow, 4, t0: 0.5f);
         Add(paw, 6.2f, foot, 6, Part.paw, 2);
+        }
         o.bones.Add(new[] { Flat(root), Flat(knee), Flat(paw), Flat(foot) });
         var w = World(V3.Mix(paw, foot, 0.5f)); var under = Proj(new V3(w.x, w.y, 0)); o.soles.Add(new V3(under.x, under.y, w.z));
     }
 
-    public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float gust = 0) => new Rig(pose, heading).Run(s, eyes, spinner, time, shadow, gust);
+    public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner, float time, float shadow = 1, float gust = 0) => new Rig(s.animal == Animal.kancil ? Leggy(pose) : pose, heading).Run(s, eyes, spinner, time, shadow, gust);
 
+    /// A mouse-deer stands high on thin legs: the body is carried higher over the same paws, and the head sits a little further out.
+    static Pose Leggy(Pose p)
+    {
+        float chest = p.chest.z * 0.2f, hip = p.hip.z * 0.2f;
+        p.hip.z += hip; p.chest.z += chest; p.head.z += chest + 7; p.head.x += 4; p.hip.z += 3.8f; p.hipR *= 1.10f; p.chestR *= 0.88f;
+        return p;
+    }
     RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow, float gust)
     {
         // Torso
@@ -112,11 +130,13 @@ sealed class Rig
         F = new V3(cyaw * cp, syaw * cp, sp); V3 L0 = new V3(-syaw, cyaw, 0), U0 = V3.Cross(F, L0);
         L = L0 * cr2 + U0 * sr; U = U0 * cr2 - L0 * sr; hs = s.head * 1.1f;
         var neckEnd = V3.Mix(pose.chest, pose.head, 0.6f);
-        Add(pose.chest, cr * 0.92f, neckEnd, 13 * hs, Part.neck, 9, dorsal);
+        if (s.animal == Animal.kancil) Add(pose.chest, cr * 0.74f, V3.Mix(pose.chest, pose.head, 0.86f), 9 * hs, Part.neck, 5, dorsal);     // a slim neck that shows
+        else Add(pose.chest, cr * 0.92f, neckEnd, 13 * hs, Part.neck, 9, dorsal);
         float R = 19 * hs;
         Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, Part.head, 8, U);
         bool fox = s.animal == Animal.fox;
         if (fox || s.animal == Animal.dog) Add(H(8, 0, -6), 10 * hs, H(fox ? 23 : 19, 0, -7), (fox ? 3.2f : 7) * hs, Part.muzzle, 5, U);
+        if (s.animal == Animal.kancil) Add(H(8, 0, -5), 9.2f * hs, H(23.5f, 0, -8.6f), 2.9f * hs, Part.muzzle, 5, U);
         if (s.animal == Animal.bear) Add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, Part.muzzle, 3, U);
 
         // Ears
@@ -137,6 +157,19 @@ sealed class Rig
                 Stripe(P(0.66f, 6.3f), 4.6f, P(0.93f, 3.4f), 1.0f, open, 2, side);
                 float Wide(float t) => t < 0.55f ? 5.6f + 2.0f * sin(PI / 2 * t / 0.55f) : 3.6f + 4.0f * cos(PI / 2 * (t - 0.55f) / 0.45f);
             }
+            else if (s.animal == Animal.kancil)
+            {   // An upright oval leaf: one smooth curve from a narrow root to a round top.
+                float tall = e * (1 - 0.35f * back), turn = 0.4f + min(1.0f, 0.5f * flick);
+                V3 root = H(-3, side * 9.5f, 11), mid = H(-4 - 4 * back, side * 14, 11 + 8.5f * tall), tip = H(-5.5f - 9 * back, side * 14.5f, 11 + 14 * tall);
+                V3 bend = mid * 2 - (root + tip) * 0.5f, open = F * cos(turn) + L * (side * sin(turn));
+                V3 At(float t) => V3.Mix(V3.Mix(root, bend, t), V3.Mix(bend, tip, t), t);
+                float Wide(float t) => t < 0.55f ? 4.0f + 2.2f * sin(PI / 2 * t / 0.55f) : 3.9f + 2.3f * cos(PI / 2 * (t - 0.55f) / 0.45f);
+                for (int k = 0; k < 6; k++) Add(At(k / 6f), Wide(k / 6f), At((k + 1) / 6f), Wide((k + 1) / 6f), Part.ear, k == 0 ? 4 : 0, F, k / 6f, (k + 1) / 6f, side);
+                V3 P(float t, float out_) => At(t) + open * out_;
+                Stripe(P(0.16f, 4.4f), 1.4f, P(0.42f, 5.3f), 3.2f, open, 0, side);
+                Stripe(P(0.42f, 5.3f), 3.2f, P(0.68f, 5.4f), 3.4f, open, 1, side);
+                Stripe(P(0.68f, 5.4f), 3.4f, P(0.90f, 3.8f), 1.6f, open, 2, side);
+            }
             else if (s.animal == Animal.bear) Add(H(-2, side * 12, 12), 7 * e, H(-3 - 4 * back, side * 14, 17), 7 * e, Part.ear, 2, F, side: side);
             else if (s.animal == Animal.dog)
             {
@@ -154,6 +187,7 @@ sealed class Rig
             }
         }
 
+        thin = s.animal == Animal.kancil;
         Leg(pose.chest + new V3(0, 6, -3), pose.fl, true); Leg(pose.chest + new V3(0, -6, -3), pose.fr, true);
         Leg(pose.hip + new V3(-1, 7, -3), pose.hl, false); Leg(pose.hip + new V3(-1, -7, -3), pose.hr, false);
 
@@ -164,6 +198,11 @@ sealed class Rig
         {
             var n = pose.hip + new V3(-hr * 0.95f, 0, 4);
             Add(n, 7 * s.tail, n + new V3(-1, 0, 1), 7 * s.tail, s.animal == Animal.bunny ? Part.white : Part.tail, 1);
+        }
+        else if (s.animal == Animal.kancil)
+        {   // a short tail held up, white underneath
+            var n = pose.hip + new V3(-hr * 0.9f, 0, 6); V3 tip = n + new V3(-7 * s.tail, 0, 8 * s.tail + pose.tailUp * 2);
+            Add(n, 5.2f, tip, 3.2f, Part.tail, 3); Add(n + new V3(-2, 0, -1), 3.8f, tip + new V3(-1.6f, 0, -2.4f), 2.6f, Part.white, 1);
         }
         else
         {
@@ -183,14 +222,14 @@ sealed class Rig
             }
         }
 
-        o.tail = s.animal == Animal.bunny || s.animal == Animal.bear ? new[] { Flat(pose.hip + new V3(-hr * 0.95f - 2 - 3 * s.tail, 0, 5)) } : tail.ToArray();
-        o.tailR = s.animal == Animal.bunny || s.animal == Animal.bear ? new[] { 7 * s.tail } : thick.ToArray();
+        o.tail = s.animal == Animal.bunny || s.animal == Animal.bear || s.animal == Animal.kancil ? new[] { Flat(pose.hip + new V3(-hr * 0.95f - 2 - 3 * s.tail, 0, 5)) } : tail.ToArray();
+        o.tailR = s.animal == Animal.bunny || s.animal == Animal.bear || s.animal == Animal.kancil ? new[] { 7 * s.tail } : thick.ToArray();
         // A long tail is only hidden where the flames would cover the face; a short one when it is right behind the body.
         bool stub = o.tail.Length == 1; var tipAt = o.tail[o.tail.Length - 1]; var headAt = Flat(pose.head);
         o.tailBehind = Proj(World(stub ? pose.hip + new V3(-hr, 0, 4) : tp)).z < Proj(World(stub ? pose.hip : pose.head)).z && (stub ? abs(tipAt.x - Flat(pose.hip).x) < hr * 0.5f : abs(tipAt.x - headAt.x) < 25 * hs && abs(tipAt.y - headAt.y) < 50 * hs);
         if (s.halo)
         {   // Just above the ears. A bunny wears it around them.
-            float up = s.animal == Animal.bunny ? 33 : s.animal == Animal.bear || s.animal == Animal.dog ? 27 : 13 + 24 * e; if (s.headWear == Accessory.wizard) up = max(up, 49); else if (s.headWear == Accessory.crown) up = max(up, 36); up += 3 + sin(time * 2.2f) * 1.3f; o.halo = new V2[40];
+            float up = s.animal == Animal.bunny ? 33 : s.animal == Animal.kancil ? 30 : s.animal == Animal.bear || s.animal == Animal.dog ? 27 : 13 + 24 * e; if (s.headWear == Accessory.wizard) up = max(up, 49); else if (s.headWear == Accessory.crown) up = max(up, 36); up += 3 + sin(time * 2.2f) * 1.3f; o.halo = new V2[40];
             for (int i = 0; i < 40; i++) { float a = i / 40f * 2 * PI; o.halo[i] = Flat(H(-4 + 15 * sin(a), 15 * cos(a), up)); }
         }
 
@@ -267,7 +306,7 @@ sealed class Rig
         if (s.faceWear == Accessory.rednose)
         {   // A glowing red nose, over the real one
             wearing = Slot.face;
-            float out_ = s.animal == Animal.fox ? 26.5f : s.animal == Animal.dog ? 26.5f : s.animal == Animal.bear ? 22 : 18.8f;
+            float out_ = s.animal == Animal.kancil ? 27f : s.animal == Animal.fox ? 26.5f : s.animal == Animal.dog ? 26.5f : s.animal == Animal.bear ? 22 : 18.8f;
             V3 at = H(out_, 0, -4.8f); Add(at, 4.2f, at, 4.2f, Part.acc, 0);
             V3 glint = H(out_ + 2.6f, -1.6f, -3); Add(glint, 1.2f, glint, 1.2f, Part.white, 0);
             wearing = Slot.head;
